@@ -36,7 +36,7 @@
 	     the newest one. Updates must be signed with the private key that
 	     matches SUPublicEDKey. -->
 	<key>SUFeedURL</key>
-	<string>https://github.com/nobodyme/skyslip/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/thatnaveenguy/skyslip/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>Ec9oGxKpReKmv4+kjjOR2Xl1KpSo/m1nriHhA7zHRnM=</string>
 	<!-- Check once a day without asking first, download in the background and
@@ -62,6 +62,6 @@
 	<key>DailyProductPageURL</key>
 	<string>https://thecuriousengineer.dev/products/skyslip/</string>
 	<key>DailyRepositoryURL</key>
-	<string>https://github.com/nobodyme/skyslip</string>
+	<string>https://github.com/thatnaveenguy/skyslip</string>
 </dict>
 </plist>
