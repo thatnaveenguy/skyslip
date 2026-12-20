@@ -907,6 +907,8 @@ final class NotchController {
     /// and scrolling stays in the sheet. The arrow keys still move on, closing it.
     /// In List, ⌘1 to ⌘9 open the day's first nine items, and holding ⌘ alone
     /// shows each one's number (`ListShortcut`).
+    /// In Cards, Return (or the keypad's Enter) opens the card in front, as a
+    /// click on it does, and on the blog.
     /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
     /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
     /// Other keys do nothing, quietly: nothing in the panel takes typing, so
@@ -949,6 +951,12 @@ final class NotchController {
             let isNonASCII = chars?.unicodeScalars.contains(where: { !$0.isASCII }) == true
             if chars?.lowercased() == "t" || (isNonASCII && event.keyCode == 17) {
                 model.showToday()
+                return true
+            }
+            // Return or the keypad's Enter, in Cards: the card in front. Held, it
+            // opens it once (the panel closes as it opens).
+            if event.keyCode == 36 || event.keyCode == 76 {
+                if !event.isARepeat { model.openCardForKeyboard() }
                 return true
             }
             // Held down, a key's repeats change the card or day without animating:
