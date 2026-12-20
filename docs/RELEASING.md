@@ -1,6 +1,6 @@
 # Releases
 
-Every merge to `main` publishes a new [GitHub Release](https://github.com/nobodyme/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
+Every merge to `main` publishes a new [GitHub Release](https://github.com/thatnaveenguy/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
 
 ## What happens on a merge
 
@@ -81,7 +81,7 @@ Notarizing twice adds a few minutes to a signed release. Ad-hoc releases leave t
 Installed copies update themselves with [Sparkle](https://sparkle-project.org). Once a day they fetch
 
 ```
-https://github.com/nobodyme/skyslip/releases/latest/download/appcast.xml
+https://github.com/thatnaveenguy/skyslip/releases/latest/download/appcast.xml
 ```
 
 GitHub always serves that link from the newest release, so each release only lists itself. The appcast gives the new version, its build number (Sparkle compares `CFBundleVersion`, the workflow's run number) and the zip's URL and EdDSA signature. The app downloads the zip, refuses it unless the signature matches `SUPublicEDKey` in `Support/Info.plist`, and silently swaps and relaunches once the panel is closed and the Mac is idle for 5 minutes or locked (falling back to install on quit).
@@ -113,7 +113,7 @@ Ad-hoc signed builds are signed without the hardened runtime: under it macOS onl
 From Terminal:
 
 ```sh
-curl -fsSL https://github.com/nobodyme/skyslip/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/thatnaveenguy/skyslip/releases/latest/download/install.sh | sh
 ```
 
 Each release attaches its own `install.sh`: `scripts/install-script.sh` fills in `Support/install.sh.template` with the product name, the version, the zip's URL and the zip's SHA-256. The script downloads the zip, refuses it unless the checksum and the app's code signature check out, quits a copy running from the same place, puts the app in `/Applications` (or `~/Applications` if `/Applications` isn't writable) and opens it. It refuses to run as root, so the app stays owned by the user and Sparkle can replace it without a password.
@@ -130,7 +130,7 @@ curl -fsSL http://127.0.0.1:8000/install.sh | sh
 
 Or by hand:
 
-1. Download `SkySlip-X.Y.Z.dmg` from the [latest release](https://github.com/nobodyme/skyslip/releases/latest).
+1. Download `SkySlip-X.Y.Z.dmg` from the [latest release](https://github.com/thatnaveenguy/skyslip/releases/latest).
 2. Open it and drag `SkySlip` onto `Applications`. (Or download the zip, unzip it and move `SkySlip.app` to Applications.)
 3. Open it. Needs macOS 14 or later, on Apple silicon or Intel.
 

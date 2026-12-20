@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/7083bf37-7429-4e5b-b630-56eca99e4662
 You need macOS 14 or later, on Apple silicon or Intel. In Terminal, run:
 
 ```sh
-curl -fsSL https://github.com/nobodyme/skyslip/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/thatnaveenguy/skyslip/releases/latest/download/install.sh | sh
 ```
 
 It downloads the latest release, checks it against its checksum, puts SkySlip in **Applications** (replacing any copy already there) and opens it.
