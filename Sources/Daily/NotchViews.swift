@@ -808,7 +808,7 @@ struct ItemRow: View {
     }
 
     private var promptBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: sizes.promptGap) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Circle()
                     .fill(Theme.dark(colour))
@@ -1257,6 +1257,8 @@ struct ItemSizes: Hashable {
     let prompt: CGFloat
     let promptCode: CGFloat
     let promptLineSpacing: CGFloat
+    /// From the bottom of a prompt's lead-in line to the top of its panel.
+    let promptGap: CGFloat
     /// The text column's width (the prompt panel's too), to fold a long prompt
     /// at 7 lines and place the Copy icons. Nil where neither happens (the
     /// peek stops at 4 lines anyway).
@@ -1273,13 +1275,15 @@ struct ItemSizes: Hashable {
     /// column.
     static let list = ItemSizes(text: 16, lineSpacing: 6.5, source: 14, code: 14.5, bulletLift: 4,
                                 promptGist: 16, prompt: 15, promptCode: 14, promptLineSpacing: 5.5,
-                                column: 616, copyIcon: 13)
+                                // The blog has 8px under the lead-in, plus the room its 1.55 line height
+                                // leaves under the last line: about 14.8px from the baseline to the panel
+                                promptGap: 11, column: 616, copyIcon: 13)
 
     /// The peek: a glance of at most 4 lines in a narrower panel, so it stays a
     /// step smaller.
     static let peek = ItemSizes(text: 14, lineSpacing: 5, source: 12, code: 13, bulletLift: 3,
                                 promptGist: 13.5, prompt: 13.5, promptCode: 12.5, promptLineSpacing: 4.5,
-                                column: nil, copyIcon: 11.5)
+                                promptGap: 8, column: nil, copyIcon: 11.5)
 
     /// These sizes at a text size: the type and its spacing step down together,
     /// in the same column.
@@ -1288,7 +1292,7 @@ struct ItemSizes: Hashable {
         return ItemSizes(text: t.points(text), lineSpacing: t.spacing(lineSpacing), source: t.points(source), code: t.points(code),
                          bulletLift: t.spacing(bulletLift), promptGist: t.points(promptGist), prompt: t.points(prompt),
                          promptCode: t.points(promptCode), promptLineSpacing: t.spacing(promptLineSpacing),
-                         column: column, copyIcon: t.points(copyIcon))
+                         promptGap: t.spacing(promptGap), column: column, copyIcon: t.points(copyIcon))
     }
 }
 
