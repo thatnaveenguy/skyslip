@@ -26,9 +26,6 @@ https://github.com/user-attachments/assets/7083bf37-7429-4e5b-b630-56eca99e4662
 </br>
 
 - **Never in your way.** It shows up once each morning with the top story and hides with one click (*Hide for today*).
-- **Or listen to it.** Press *Listen* and your Mac reads the day aloud in its own voice, with a small player in the notch.
-- **Drag it out to keep it.** Drag a story, or its Copy icon, from the notch into Notes, Mail, Slack or any other app, and it lands just as its Copy icon would copy it: the story or prompt, who posted it and the link.
-- **Updates itself, quietly.** New versions install while you're away. To see what changed since you last looked, right-click the notch and choose *What's New in SkySlip…*.
 - **Nothing to set up.** No account, no settings, no API key and no permissions to grant. It opens at login and works offline, from the last day it fetched.
 - **Curated by AI.** Each morning's picks are gathered and curated by Grok, with every item linking straight to the source.
 

@@ -12,7 +12,7 @@ description: How to brainstorm, suggest or compare designs for SkySlip in an art
 - When I ask for design suggestions, check how popular apps in the space do it (notch apps, menu bar apps) and include that.
 - Mockups look like the real app: render the states with `.build/debug/Daily --snapshot <dir>` rather than redrawing them.
 - Don't leave change markers (dashed outlines, highlights, strike-throughs) on all the time; put them behind a "Highlight changes" toggle that is off by default.
-- Before sending the artifact, open it in the built-in browser and check every before/after frame renders.
+- Before sending the artifact, check that every before/after frame renders. Run `node .agents/skills/design-artifact/check-artifact.mjs file://<page>/index.html <out-dir>` from the repo root. It loads the page in headless Chrome at full width (1440) and pane width (720) and prints one line per size: sideways overflow, script errors. Look at its full-screen screenshot, and at the others only if their line isn't "ok". It never opens the built-in browser. Open the browser pane only to try hover, scroll or copy in a frame, and close every tab you opened before sending; never leave a localhost or `file://` tab open.
 
 ## Variations: compare anything with anything
 

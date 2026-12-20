@@ -14,7 +14,7 @@ Every merge to `main` publishes a new [GitHub Release](https://github.com/nobody
 6. Writes `install.sh`, the Terminal install (`scripts/install-script.sh`, see below), and signs the zip for updates and writes `appcast.xml` (`scripts/appcast.sh`), if the updates key is set (see below).
 7. Creates the tag `vX.Y.Z` and a release with `SkySlip-X.Y.Z.dmg`, `SkySlip-X.Y.Z.zip`, a `.sha256` checksum for each, `install.sh` and `appcast.xml`. Its notes start with the version's lines from `WHATS_NEW.md`.
 
-A push that only changes Markdown files, `docs/`, `LICENSE*` or `.gitignore` does not release. To release `main` anyway, run the **Release** workflow by hand from the Actions tab.
+Only pushes that touch what ships (`Sources/`, `Support/`, `Package.swift`, `Package.resolved`, `WHATS_NEW.md`, or the packaging scripts in `scripts/`) trigger a release. Changes limited to docs, tests, skills, dev scripts or workflows do not release. To release `main` anyway, run the **Release** workflow by hand from the Actions tab.
 
 Releases run one at a time. If two merges land close together, the second waits for the first.
 

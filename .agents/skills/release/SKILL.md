@@ -7,7 +7,7 @@ description: How SkySlip releases and hotfixes work. Use when a release, a versi
 
 - Releasing is merging `dev` into `main`, and I decide when.
 - Before the release PR into `main`, run `scripts/whats-new.sh stamp` on `dev`.
-- Every merge to `main` that touches more than Markdown and `docs/` publishes a release.
+- Only merges to `main` that touch what ships (`Sources/`, `Support/`, `Package.swift`, `Package.resolved`, `WHATS_NEW.md`, or the packaging scripts in `scripts/`) publish a release.
 - Merge `dev` into `main` with a merge commit, not a squash, so the two don't drift apart and the release still sees each PR's commit message.
 - The version bump comes from the commits since the last tag: `[minor]` or `[major]` in a PR's title bumps it further. More in `DEVELOPMENT.md#releases`.
 

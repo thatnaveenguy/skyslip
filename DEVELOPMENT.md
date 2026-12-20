@@ -126,4 +126,4 @@ CI fails a PR into `main` while `## Next` has lines. The release puts the versio
 
 ## Releases
 
-Every merge to `main` that touches more than Markdown and `docs/` publishes a new GitHub Release with a universal `SkySlip.app`, as a disk image and a zip, plus `install.sh` for the Terminal install (`curl -fsSL …/releases/latest/download/install.sh | sh`). Patch bumps by default; put `[minor]` or `[major]` in the PR title for bigger bumps. Releases are ad-hoc signed until Developer ID secrets are added. See [docs/RELEASING.md](docs/RELEASING.md).
+Every merge to `main` that touches what ships (`Sources/`, `Support/`, `Package.swift`, `Package.resolved`, `WHATS_NEW.md`, or the packaging scripts) publishes a new GitHub Release with a universal `SkySlip.app`, as a disk image and a zip, plus `install.sh` for the Terminal install (`curl -fsSL …/releases/latest/download/install.sh | sh`). Patch bumps by default; put `[minor]` or `[major]` in the PR title for bigger bumps. Releases are ad-hoc signed until Developer ID secrets are added. See [docs/RELEASING.md](docs/RELEASING.md).

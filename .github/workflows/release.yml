@@ -4,14 +4,21 @@ on:
   push:
     branches:
       - main
-    # Skip pushes that only touch files the app is not built from. A push that
-    # also changes anything else still releases.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'LICENSE*'
-      - '.gitignore'
-  # Run by hand to release main as it is now (e.g. after a docs-only merge).
+    # Only release when something that ships in the app or its release artifacts
+    # changes. Docs, tests, skills, dev scripts and workflow tweaks won't cut an
+    # empty version; use workflow_dispatch to release main by hand.
+    paths:
+      - 'Sources/**'
+      - 'Support/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'WHATS_NEW.md'
+      - 'scripts/bundle.sh'
+      - 'scripts/dmg.sh'
+      - 'scripts/notarize.sh'
+      - 'scripts/install-script.sh'
+      - 'scripts/appcast.sh'
+  # Run by hand to release main as it is now (e.g. after a workflow or docs-only merge).
   workflow_dispatch:
 
 # Read-only by default; only the publish job gets write access.
