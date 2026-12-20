@@ -10,7 +10,7 @@ import DailyCore
 ///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/shots"
 ///   scripts/debug.sh expand | cards | list | next | prev | older | newer | today | collapse | hover | hide | capture | refresh
 ///   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time and re-evaluate the 9:00 AM release gate)
-///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
+///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:return | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
 ///   scripts/debug.sh cmd:down | cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
 ///   scripts/debug.sh text:large | text:medium | text:small   (the menu's List Text Size)
 ///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
@@ -201,7 +201,7 @@ final class DebugHooks {
 
     private static let keyCodes: [String: (UInt16, String)] = [
         "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
-        "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"),
+        "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"), "return": (36, "\r"),
         "cmd-plus": (24, "="), "cmd-minus": (27, "-"),
         "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
         "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
