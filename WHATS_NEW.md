@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+## 1.0.8
+
 - **Open a card with Return.** In Cards, Return opens the card in front, as a click does. <!-- icon: return -->
 
 ## 1.0.3
