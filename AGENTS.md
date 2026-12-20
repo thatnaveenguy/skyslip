@@ -11,7 +11,7 @@ A Mac app that shows the blog's Daily AI news in the notch.
 ## Names
 
 - **SkySlip is only the packaging name**, and it may change. It's set once, in `CFBundleName` and `CFBundleDisplayName` in `Support/Info.plist`. `scripts/bundle.sh`, the workflows and the app (`Product.name`) read it from there. Never write the product name into code, scripts or workflows. To rename, change those two values, then find and replace the name in the Markdown files.
-- Everything internal is called `Daily`: the `Daily` and `DailyCore` targets, the `Daily` binary, the bundle id `com.nobodyme.daily`, the `DAILY_*` environment variables.
+- Everything internal is called `Daily`: the `Daily` and `DailyCore` targets, the `Daily` binary, the bundle id `com.thatnaveenguy.daily`, the `DAILY_*` environment variables.
 
 ## The blog
 

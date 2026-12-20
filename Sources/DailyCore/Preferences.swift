@@ -92,7 +92,7 @@ public final class Preferences: @unchecked Sendable {
     }
 
     /// Where to read the feed from. In debug builds, override with
-    /// `defaults write ~/Library/Containers/com.nobodyme.daily/Data/Library/Preferences/com.nobodyme.daily.plist feedURL <url>`
+    /// `defaults write ~/Library/Containers/com.thatnaveenguy.daily/Data/Library/Preferences/com.thatnaveenguy.daily.plist feedURL <url>`
     /// (a `file://` URL inside the container works too), or the `DAILY_FEED_URL`
     /// environment variable. Release builds always use the built-in HTTPS feed URL.
     public var feedURL: URL {

@@ -9,7 +9,7 @@ What users see is in the [README](README.md). This is how the app gets its news,
 </p>
 
 - **No API, no token, no server.** The feed is a static file on the blog ([thecuriousengineer.dev/daily/latest.json](https://thecuriousengineer.dev/daily/latest.json)), built from the blog's own Daily data (`src/pages/daily/latest.json.ts` in the blog repo). It holds the last 7 days, newest first, plus a link to the day before them. Each item has its headline, gist, @handle, links and its section's colours, so the app matches the site without its own copy of them.
-- **Cheap to poll, accurate in the morning.** SkySlip sends the last `ETag`, so an unchanged feed is an empty `304`. Once today's edition is fetched it checks every 30 minutes; while waiting for today's edition from 8:45am local onward (with an 8:50am catch-up) it checks every 5 minutes so fresh publishes land promptly. The last good copy is kept inside the app's sandbox container (`~/Library/Containers/com.nobodyme.daily/Data/Library/Application Support/com.nobodyme.daily/`) for offline use. Only `https://` feed and item URLs are accepted and opened.
+- **Cheap to poll, accurate in the morning.** SkySlip sends the last `ETag`, so an unchanged feed is an empty `304`. Once today's edition is fetched it checks every 30 minutes; while waiting for today's edition from 8:45am local onward (with an 8:50am catch-up) it checks every 5 minutes so fresh publishes land promptly. The last good copy is kept inside the app's sandbox container (`~/Library/Containers/com.thatnaveenguy.daily/Data/Library/Application Support/com.thatnaveenguy.daily/`) for offline use. Only `https://` feed and item URLs are accepted and opened.
 - **Releases at 9:00 AM local time.** Each day's edition is held (pill, peek and expanded view) until `YYYY-MM-DD 09:00` in the reader's local timezone (`PopPolicy.releasedFeed`). West of India (and in India when published before 9am), today's edition drops right at 9:00 AM; East of India, it releases as soon as published. Before today's edition releases, hovering the notch shows *Yesterday* and the expanded view shows *Showing Monday* with a quiet *Tue · 9:00 AM* or *Tue · soon* cue. If nobody has touched the Mac for 5 minutes at 9:00 AM, the 12-second peek waits (re-checking every minute and on wake/unlock) rather than playing to an empty room.
 - **Updates itself, quietly.** [Sparkle](https://sparkle-project.org) checks `appcast.xml` on the latest GitHub Release once a day (`SUFeedURL` in `Support/Info.plist`, a request of about 1 KB). A newer version downloads in the background (about 2.5 MB), its EdDSA signature is checked against `SUPublicEDKey`, and it silently swaps and relaunches once the panel is collapsed and the Mac has been idle for 5 minutes or locked (falling back to install-on-quit). A scheduled check never opens a window: while an update is waiting, the menu's *Check for updates…* turns into *Update to X…* instead. Only copies in Applications update themselves, so builds run from `build/` are never replaced. The code is in `Sources/Daily/Updates.swift` and `Sources/DailyCore/UpdateInstallPolicy.swift`.
 - **What's new, when asked.** Updates install without a word, so *What's New in SkySlip…* in the right-click menu (and the menu bar icon's menu) is where people see what changed. It opens the panel with the notes over the day, in the view they last used, and Got it, × or Esc puts the day back as it was. Nothing shows by itself. The notes are [WHATS_NEW.md](WHATS_NEW.md), copied into the bundle by `scripts/bundle.sh` and read the first time the menu needs them: no network, no timers, nothing at launch. The app keeps one value, `lastSeenWhatsNew`, the version whose notes it last showed, and lists every version after it up to the one running, so someone who skipped updates sees them all, newest first, up to 10 lines and then a link to every release. With nothing new it shows the running version's notes again. A new install starts from its own version. See [What's new](#whats-new) for writing them.
@@ -38,7 +38,7 @@ Useful while developing (the `DAILY_*` hooks and `feedURL` overrides are `#if DE
 CONFIGURATION=debug scripts/bundle.sh
 
 # Read a local feed (inside the sandbox container) instead of the live one
-open build/SkySlip.app --env DAILY_FEED_URL="file://$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/latest.json"
+open build/SkySlip.app --env DAILY_FEED_URL="file://$HOME/Library/Containers/com.thatnaveenguy.daily/Data/tmp/latest.json"
 
 # Forget what was read, so today pops again
 open build/SkySlip.app --args --reset
@@ -58,7 +58,7 @@ demo/make.sh
 node demo/keyframes.mjs docs/notch-demo.svg /tmp/keyframes.png
 
 # Drive and capture the real running app (debug builds only, no Screen Recording needed)
-open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/live"
+open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.thatnaveenguy.daily/Data/tmp/live"
 scripts/debug.sh expand   # also: cards, list, next, prev, older, newer, today, collapse, hover, hide, menubar, notch, capture, refresh
 scripts/debug.sh clock:2026-12-01T07:30:00+05:30   # pretend it's this time and re-evaluate the 9:00 AM release gate
 scripts/debug.sh key:up   # real key presses (key:down, key:left, key:right, key:t, key:esc, key:cmd-plus and key:cmd-minus for List's text size, and key:cmd-1 to key:cmd-9 to open a List item; key:up and key:down step List an item at a time as they step Cards)
@@ -81,7 +81,7 @@ scripts/debug.sh "menu-click@236,515:Pricing"   # left-click that point (a card'
 # Try updates from build/: DAILY_UPDATES=1 turns them on outside Applications,
 # DAILY_UPDATE_FEED_URL reads another appcast (Sparkle needs http(s), not file://),
 # and DAILY_UPDATE_IDLE_SECONDS shortens the idle wait before silent relaunch
-open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/live" \
+open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.thatnaveenguy.daily/Data/tmp/live" \
   --env DAILY_UPDATES=1 --env DAILY_UPDATE_FEED_URL=http://127.0.0.1:8000/appcast.xml \
   --env DAILY_UPDATE_IDLE_SECONDS=5
 scripts/debug.sh check-updates   # the menu's Check for updates…, capturing Sparkle's windows
@@ -91,7 +91,7 @@ scripts/debug.sh quit            # quit like the menu does, so a downloaded upda
 scripts/make-icon.sh
 ```
 
-In debug builds, you can also point the app at another feed (while it's quit) with `defaults write ~/Library/Containers/com.nobodyme.daily/Data/Library/Preferences/com.nobodyme.daily.plist feedURL <url>` (release builds always use the built-in HTTPS feed URL).
+In debug builds, you can also point the app at another feed (while it's quit) with `defaults write ~/Library/Containers/com.thatnaveenguy.daily/Data/Library/Preferences/com.thatnaveenguy.daily.plist feedURL <url>` (release builds always use the built-in HTTPS feed URL).
 
 *Open at login* is switched on at first launch when SkySlip runs from Applications. Builds run from `build/` leave your login items alone.
 

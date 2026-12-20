@@ -7,7 +7,7 @@ import DailyCore
 /// Recording permission. Off unless launched with `DAILY_DEBUG=1` in a debug
 /// bundle (`CONFIGURATION=debug scripts/bundle.sh`):
 ///
-///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/shots"
+///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.thatnaveenguy.daily/Data/tmp/shots"
 ///   scripts/debug.sh expand | cards | list | next | prev | older | newer | today | collapse | hover | hide | capture | refresh
 ///   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time and re-evaluate the 9:00 AM release gate)
 ///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
@@ -48,7 +48,7 @@ import DailyCore
 /// re-render) to DAILY_CAPTURE_DIR.
 @MainActor
 final class DebugHooks {
-    static let notification = Notification.Name("com.nobodyme.daily.debug")
+    static let notification = Notification.Name("com.thatnaveenguy.daily.debug")
 
     /// Appends a line to debug.log in DAILY_CAPTURE_DIR.
     static func log(_ line: @autoclosure () -> String) {

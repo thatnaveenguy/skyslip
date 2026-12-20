@@ -9,8 +9,8 @@
 	<!-- Sparkle 2 sandboxed updater XPC channels (CFBundleIdentifier + -spks / -spki). -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
 	<array>
-		<string>com.nobodyme.daily-spks</string>
-		<string>com.nobodyme.daily-spki</string>
+		<string>com.thatnaveenguy.daily-spks</string>
+		<string>com.thatnaveenguy.daily-spki</string>
 	</array>
 </dict>
 </plist>

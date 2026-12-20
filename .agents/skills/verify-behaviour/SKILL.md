@@ -9,7 +9,7 @@ Snapshots aren't enough for hover, popping, timers, menus or keys.
 
 1. Build a debug bundle: `CONFIGURATION=debug scripts/bundle.sh`.
 2. Run one copy at a time (`pkill -x Daily` before launching yours; two copies both draw over the notch, and it has no Dock icon so it's not in Force Quit).
-3. Launch it with `DAILY_DEBUG=1 DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/<dir>"`.
+3. Launch it with `DAILY_DEBUG=1 DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.thatnaveenguy.daily/Data/tmp/<dir>"`.
 4. Drive view, layout and key flows with `scripts/debug.sh` and read `<dir>/debug.log`, which logs every state change.
 5. **For real pointer input (hover, clicks outside, right-click menus, sweeps):**
    - `scripts/debug.sh` (`NSApp.postEvent`) skips WindowServer, and `CGEvent.post` from *inside* `Daily` is silently dropped because `Daily` is App-Sandboxed and ad-hoc re-signed each build. Don't use either to judge WindowServer routing, global monitors, hover or menu tracking.

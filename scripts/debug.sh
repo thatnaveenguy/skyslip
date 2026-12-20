@@ -22,5 +22,5 @@ set -eu
 swift - "$1" <<'SWIFT'
 import Foundation
 DistributedNotificationCenter.default().postNotificationName(
-    Notification.Name("com.nobodyme.daily.debug"), object: CommandLine.arguments[1], userInfo: nil, deliverImmediately: true)
+    Notification.Name("com.thatnaveenguy.daily.debug"), object: CommandLine.arguments[1], userInfo: nil, deliverImmediately: true)
 SWIFT
