@@ -1,0 +1,40 @@
+#!/bin/bash
+# Git pre-push hook (enable once per clone: git config core.hooksPath .githooks).
+# Stops any agent or terminal push to a branch whose pull request is already
+# merged or closed—commits pushed there never reach dev.
+#
+# Git passes "<local_ref> <local_sha> <remote_ref> <remote_sha>" lines on stdin.
+# Fails open if gh isn't installed, has no network, or finds no PR.
+
+set -u
+
+zero="0000000000000000000000000000000000000000"
+command -v gh >/dev/null 2>&1 || exit 0
+
+blocked=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    # Deletions (git push --delete / :branch) are cleanup after a merge: allow.
+    [[ "$local_sha" == "$zero" || "$local_ref" == "(delete)" ]] && continue
+    # Only check branch pushes.
+    [[ "$remote_ref" == refs/heads/* ]] || continue
+    branch="${remote_ref#refs/heads/}"
+    # Long-lived branches aren't feature PR branches.
+    [[ "$branch" == "dev" || "$branch" == "main" ]] && continue
+
+    pr=$(gh pr list --head "$branch" --state all --limit 1 --json number,state,url \
+        -q '.[0] | select(.) | "\(.number) \(.state) \(.url)"' 2>/dev/null) || continue
+    [[ -n "$pr" ]] || continue
+
+    read -r number state url <<<"$pr"
+    if [[ "$state" == "MERGED" || "$state" == "CLOSED" ]]; then
+        lower=$(tr '[:upper:]' '[:lower:]' <<<"$state")
+        cat >&2 <<EOF
+Blocked: the PR for branch '$branch' (#$number, $url) is already $lower, so
+commits pushed to it would never reach dev. Branch from the latest origin/dev
+instead, cherry-pick the new commits, push that branch, and open a new PR.
+EOF
+        blocked=1
+    fi
+done
+
+exit "$blocked"

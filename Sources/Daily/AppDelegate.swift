@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // login from the first launch once installed. "Open at login" in the
         // notch's menu turns it off. Dev builds run from build/ are left alone.
         if LoginItem.isInstalled, preferences.isFirstLaunch() { LoginItem.setEnabled(true) }
+        model.refreshOpensAtLogin()
 
         if let cached = client.cached() { model.show(cached) }
         refresh(after: 0)
@@ -84,13 +85,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer?.invalidate()
         let now = model.now()
         let next = PopPolicy.nextPollTime(after: now, latestFetchedDay: model.latestFetchedDay, calendar: model.calendar())
-        let timer = Timer(fire: next.date, interval: 0, repeats: false) { [weak self] _ in
+        // Schedule by relative delay rather than absolute `next.date`: if a debug
+        // clock override sits in the past (or the system clock steps forward),
+        // `Timer(fire:)` would fire immediately in a tight loop.
+        let delay = max(next.date.timeIntervalSince(now), 1)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh(after: 0) }
         }
         timer.tolerance = next.isTight ? 30 : 5 * 60
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        DebugHooks.log("next poll in \(Int(max(next.date.timeIntervalSince(now), 0) / 60)) min (tight=\(next.isTight)) at \(next.date.formatted(.iso8601))")
+        DebugHooks.log("next poll in \(Int(delay / 60)) min (tight=\(next.isTight)) at \(next.date.formatted(.iso8601))")
     }
 
     private func refresh(after seconds: Double) {

@@ -18,8 +18,10 @@ enum Theme {
     /// Helvetica. The pill, the card labels, the card number and the key hints
     /// are still set that way. The blog ships Inter now, and List has moved to
     /// the system font (`ItemSizes`), the closest face a Mac has.
+    /// Asked for by name: listing every installed family to look for it took
+    /// 75 to 95 ms, during the first pill's animation.
     private static let headingFamily: String = {
-        NSFontManager.shared.availableFontFamilies.contains("Inter UI") ? "Inter UI" : "Helvetica"
+        NSFont(name: "Inter UI", size: 12) != nil ? "Inter UI" : "Helvetica"
     }()
 
     static func heading(_ size: CGFloat, _ weight: Font.Weight) -> Font {

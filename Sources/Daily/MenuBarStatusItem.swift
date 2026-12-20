@@ -78,14 +78,24 @@ final class MenuBarStatusItem: NSObject {
         statusItem?.button?.window === window
     }
 
-    /// Screen rectangle of the status item button and its display, for anchoring the popover.
+    /// The status item button's window, while the icon is shown.
+    var buttonWindow: NSWindow? { statusItem?.button?.window }
+
+    /// Whether macOS has put the icon in the menu bar yet. A new status item's
+    /// window starts below the bottom of the screen, and macOS moves it into
+    /// the menu bar about 0.1 s later (`NSWindow.didMoveNotification`).
+    var isPlaced: Bool { anchorRect() != nil }
+
+    /// Screen rectangle of the status item button and its display, for anchoring
+    /// the popover. Nil until the icon is on its screen (`isPlaced`).
     func anchorRect() -> (rect: NSRect, screen: NSScreen)? {
         guard let button = statusItem?.button,
               let window = button.window,
               let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         else { return nil }
-        let inWindow = button.convert(button.bounds, to: nil)
-        return (window.convertToScreen(inWindow), screen)
+        let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+        guard rect.intersects(screen.frame) else { return nil }
+        return (rect, screen)
     }
 
     @objc private func buttonClicked(_ sender: NSStatusBarButton) {
@@ -113,12 +123,8 @@ final class MenuBarStatusItem: NSObject {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(makeItem("Check for news now", action: #selector(refreshNow)))
-        if let day = model.day {
-            menu.addItem(makeItem("Open \(DayFormat.weekday(day.date)) on the blog", action: #selector(openDayOnBlog)))
-        }
         let login = makeItem("Open at login", action: #selector(toggleLoginItem))
-        login.state = LoginItem.isEnabled ? .on : .off
+        login.state = model.opensAtLogin ? .on : .off
         menu.addItem(login)
         menu.addItem(makeItem(model.movePlacementTitle, action: #selector(togglePlacement)))
         let arrows = makeItem(CardArrowKeys.menuTitle, action: #selector(swapCardArrows))
@@ -160,9 +166,7 @@ final class MenuBarStatusItem: NSObject {
         return item
     }
 
-    @objc private func refreshNow() { Task { await model.refresh() } }
-    @objc private func openDayOnBlog() { if let day = model.day { model.open(day.url) } }
-    @objc private func toggleLoginItem() { LoginItem.setEnabled(!LoginItem.isEnabled) }
+    @objc private func toggleLoginItem() { model.setOpensAtLogin(!model.opensAtLogin) }
     @objc private func togglePlacement() { model.setPlacement(model.placement == .menuBar ? .notch : .menuBar) }
     @objc private func swapCardArrows() { model.cardArrowKeys = model.cardArrowKeys.swapped }
     @objc private func pickTextSize(_ item: NSMenuItem) {

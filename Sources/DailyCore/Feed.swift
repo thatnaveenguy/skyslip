@@ -91,7 +91,7 @@ public struct Feed: Codable, Equatable, Sendable {
         public var isPrompts: Bool { items.allSatisfy(\.isPrompt) && !items.isEmpty }
     }
 
-    public struct Item: Codable, Equatable, Sendable {
+    public struct Item: Codable, Hashable, Sendable {
         /// "story" or "prompt". Kept as a string so a new kind doesn't break decoding.
         public var kind: String
         /// The headline, or the prompt itself.
@@ -130,7 +130,7 @@ public struct Feed: Codable, Equatable, Sendable {
         }
     }
 
-    public struct Link: Codable, Equatable, Sendable {
+    public struct Link: Codable, Hashable, Sendable {
         public var label: String
         public var url: URL
     }

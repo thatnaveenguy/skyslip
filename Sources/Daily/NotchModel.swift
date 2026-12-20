@@ -22,6 +22,23 @@ struct NotchGeometry: Equatable {
     }
 }
 
+/// The List item under the pointer, apart from the model: published there, it
+/// re-ran every view watching the model, each row's text layout included, on
+/// every row the pointer crossed. Here it redraws only the Copy icon of the
+/// row it left and of the row it reached.
+@MainActor
+final class ListHover: ObservableObject {
+    @Published fileprivate(set) var item: String?
+}
+
+/// Whether List shows each item's ⌘1–⌘9 shortcut, while ⌘ is held. Apart from
+/// the model, as `ListHover` is: only the badges watch it, so they come and go
+/// without the rows' text being laid out again.
+@MainActor
+final class ListShortcutHints: ObservableObject {
+    @Published fileprivate(set) var shown = false
+}
+
 /// What the notch shows and why. All state changes go through `state`, while
 /// this class runs its side effects (preferences, timers, network, URLs).
 @MainActor
@@ -39,14 +56,60 @@ final class NotchModel: ObservableObject {
     }
     /// The day being read aloud, if it is (Listen).
     @Published private(set) var listening: Listening?
-    @Published var viewMode: ViewMode {
+    /// List or Cards. Change it with `switchView(to:)`, which makes room first.
+    @Published private(set) var viewMode: ViewMode {
         didSet {
             preferences.viewMode = viewMode
             // The sheet sits over a card; List has none.
             if viewMode != .cards { closeSheet() }
+            // The ⌘1–⌘9 badges are List's alone.
+            if viewMode != .list { showShortcutHints(false) }
         }
     }
-    /// Which of ↑ and ↓ brings the next card, swapped from the right-click menu.
+
+    /// The view being built, hidden, for `switchView(to:)` to bring in.
+    @Published private(set) var preparedView: ViewMode?
+
+    /// Whether `view` is in the panel: the one shown, or the one being built.
+    func hasView(_ view: ViewMode) -> Bool {
+        viewMode == view || preparedView == view
+    }
+
+    /// Switches between List and Cards in two steps, so the spring between
+    /// them starts smoothly. First the new view is built, hidden, while nothing
+    /// moves; then, once that's drawn, the switch. Building the List takes tens
+    /// of milliseconds: done in the switch's own update, it held up the
+    /// spring's first frames, and the shape lurched. (The panel itself fits
+    /// both views, so it doesn't resize: `NotchLayout.panelSize`.)
+    func switchView(to view: ViewMode) {
+        guard view != (preparedView ?? viewMode) else { return }
+        // Back to the view still shown before the other was built; and with
+        // Reduce Motion, where the views cross-fade in a new shape that builds
+        // the view again anyway: straight away.
+        if view == viewMode || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            preparedView = nil
+            if viewMode != view { viewMode = view }
+            return
+        }
+        preparedView = view
+        DebugHooks.log("view \(view): building it")
+        // SwiftUI builds and draws the change just before the run loop waits,
+        // in this turn. A block queued now (from a click, say) would run before
+        // that; one queued once it's done runs in the next turn.
+        let drawn = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            DispatchQueue.main.async { [weak self] in self?.finishSwitch(to: view) }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), drawn, .commonModes)
+    }
+
+    private func finishSwitch(to view: ViewMode) {
+        guard preparedView == view else { return }
+        DebugHooks.log("view \(view), built")
+        viewMode = view
+        preparedView = nil
+    }
+    /// Which of ↑ and ↓ shows what's next in Cards and List, swapped from the
+    /// right-click menu.
     @Published var cardArrowKeys: CardArrowKeys {
         didSet {
             preferences.cardArrowKeys = cardArrowKeys
@@ -74,10 +137,65 @@ final class NotchModel: ObservableObject {
     @Published private(set) var waitingStatus: WaitingStatus?
     /// What was just copied, for 2 seconds, so its button can show a tick.
     @Published private(set) var copied: Copied?
+    /// "Open at login", as the system has it. Asking the system takes tens of
+    /// milliseconds, so it's asked off the main thread, at launch, as a menu
+    /// opens and after a change (`refreshOpensAtLogin`), and never while the
+    /// views draw: the right-click menu's view is drawn on every change to the
+    /// model, open or not, and asking there stalled the menu under the pointer.
+    @Published private(set) var opensAtLogin = false
+    private var opensAtLoginAskedAt: TimeInterval = -.infinity
+
+    /// Asks the system again, at most once a second, without waiting for it.
+    /// A change made in System Settings shows from the next menu on.
+    func refreshOpensAtLogin() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - opensAtLoginAskedAt > 1 else { return }
+        opensAtLoginAskedAt = now
+        Task.detached(priority: .utility) { [weak self] in
+            let enabled = LoginItem.isEnabled
+            await MainActor.run { [weak self] in
+                if let self, self.opensAtLogin != enabled { self.opensAtLogin = enabled }
+            }
+        }
+    }
+
+    /// A menu of the app's is open: the right-click menu, the menu bar icon's,
+    /// "+3 more". Only one tracks at a time, and each posts its own end, so a
+    /// flag rather than a count: one missed end heals at the next menu.
+    private var isMenuOpen = false
+
+    /// A menu of the app's opened or closed (`NSMenu` tracking notifications).
+    func menuTracking(began: Bool) {
+        if !began && !isMenuOpen { DebugHooks.log("menu closed without opening") }
+        isMenuOpen = began
+        if began {
+            // Login items can change in System Settings: asked again as a menu opens.
+            refreshOpensAtLogin()
+        } else {
+            // Where the pointer went meanwhile (or nil, if the panel closed).
+            updateHoveredItem()
+        }
+    }
+
+    func setOpensAtLogin(_ enabled: Bool) {
+        LoginItem.setEnabled(enabled)
+        // Shown straight away; the system's answer corrects it if it refused.
+        opensAtLogin = enabled
+        opensAtLoginAskedAt = -.infinity
+        refreshOpensAtLogin()
+    }
+
     /// The List item under the pointer, by its title: its Copy icon shows, and
     /// ⌘C copies it. Set from where the pointer really is (`pointerMovedInList`),
-    /// so it holds when the views are rebuilt.
-    @Published private(set) var hoveredItem: String?
+    /// so it holds when the views are rebuilt. Kept in `listHover`, which only
+    /// the Copy icons watch.
+    private(set) var hoveredItem: String? {
+        get { listHover.item }
+        set { listHover.item = newValue }
+    }
+    let listHover = ListHover()
+    /// List's ⌘1–⌘9 badges, shown while ⌘ is held (`showShortcutHints`).
+    let shortcutHints = ListShortcutHints()
     /// Where each List item is, by its title, in the List's own coordinates.
     /// Not published: the views report it as they lay out, and only the item
     /// under the pointer changes what's drawn.
@@ -86,6 +204,15 @@ final class NotchModel: ObservableObject {
         didSet { if listPointer != nil { updateHoveredItem() } }
     }
     private var listPointer: CGPoint?
+    /// Where each section's label starts, by heading, in the List's own
+    /// coordinates. Not published, like `listItemFrames`: only ↑ and ↓ read it.
+    var listLabelTops: [String: CGFloat] = [:]
+    /// The List's scroll view, for ↑ and ↓ to move (`stepList`). Weak: a
+    /// rebuilt List brings its own.
+    weak var listScrollView: NSScrollView?
+    /// Where an animated ↑ or ↓ is taking the List, until it gets there: a
+    /// quick second press goes on from there, not from partway.
+    private var listScrollTarget: CGFloat?
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
     @Published private(set) var openListPrompts: Set<String> = []
@@ -95,13 +222,27 @@ final class NotchModel: ObservableObject {
     @Published var geometry: NotchGeometry = .preview
     /// What's new, open over the day from the right-click menu. Only while the
     /// panel is pulled down: anything that closes the panel closes it too.
-    @Published private(set) var whatsNew: WhatsNew.Sheet?
+    @Published private(set) var whatsNew: WhatsNew.Sheet? {
+        // The notes cover the List: no row under them is hovered.
+        didSet {
+            guard (oldValue == nil) != (whatsNew == nil) else { return }
+            updateHoveredItem()
+            if whatsNew != nil { showShortcutHints(false) }
+        }
+    }
     /// The notes the app ships with, read the first time they're needed, and
     /// the version they're compared against. Swapped in snapshots and tests.
     var notes: () -> WhatsNew? = { WhatsNewNotes.shipped }
     var appVersion = Product.version
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
+    /// True once a collapse to `.hidden` in Notch mode has finished animating,
+    /// so the panel clears its black shape behind the physical notch before
+    /// shrinking its window frame (and stays transparent while resting).
+    @Published private(set) var isHiddenSettled = false
+    /// Called just before `state` mutates to a different mode so NotchController
+    /// can grow the panel before SwiftUI starts animating the new mode.
+    var willChangeMode: ((NotchState) -> Void)?
     /// Set once at launch; nil in snapshots.
     var updates: Updates?
 
@@ -116,6 +257,21 @@ final class NotchModel: ObservableObject {
     /// Whether the pointer is over the panel right now. The peek stays while
     /// it's being read. Set by NotchController from the real pointer position.
     var isPointerOverPanel: () -> Bool = { false }
+
+    /// Where the panel goes along the menu bar in Menu Bar mode, as
+    /// NotchController last placed it.
+    @Published var menuBarSpan: NotchLayout.MenuBarSpan?
+
+    /// In Menu Bar mode, open, how far in from the panel's right edge the shape
+    /// sits. The panel fits List and Cards both, and each view goes where it
+    /// would in a panel of its own size: under the icon, or kept off the
+    /// screen's edge. Elsewhere, 0.
+    var menuBarShapeInset: CGFloat {
+        guard placement == .menuBar, mode == .expanded, let menuBarSpan else { return 0 }
+        let panel = NotchLayout.panelSize(for: .expanded, model: self).width
+        let shape = NotchLayout.size(for: .expanded, model: self).width
+        return menuBarSpan.maxX(width: panel) - menuBarSpan.maxX(width: shape)
+    }
 
     /// Called after every feed check (however it went) so AppDelegate can set
     /// the next timed poll.
@@ -166,12 +322,29 @@ final class NotchModel: ObservableObject {
         return "Move to Menu Bar"
     }
 
+    /// Hides the panel before the placement changes, then runs the change.
+    /// The views read `placement` directly, so it must change only once the
+    /// panel is out of sight (`NotchController.fadeOutForPlacement`). Unset,
+    /// as in snapshots and tests, the change is immediate.
+    var hideBeforePlacementChange: ((@escaping @MainActor () -> Void) -> Void)?
+    /// The placement asked for while the panel hides, before it's applied.
+    private var requestedPlacement: Placement?
+
     /// Saves and applies an explicit user placement choice.
     func setPlacement(_ next: Placement) {
         preferences.placement = next
-        guard placement != next else { return }
-        DebugHooks.log("placement \(placement.rawValue) -> \(next.rawValue)")
-        placement = next
+        guard (requestedPlacement ?? placement) != next else { return }
+        DebugHooks.log("placement \((requestedPlacement ?? placement).rawValue) -> \(next.rawValue)")
+        let hiding = requestedPlacement != nil
+        requestedPlacement = next
+        // Asked again while the panel hides: the change still to come applies the latest choice.
+        guard !hiding else { return }
+        let change: @MainActor () -> Void = { [weak self] in
+            guard let self, let next = self.requestedPlacement else { return }
+            self.requestedPlacement = nil
+            if self.placement != next { self.placement = next }
+        }
+        if let hideBeforePlacementChange { hideBeforePlacementChange(change) } else { change() }
     }
 
     /// Picks the starting placement at launch: honours any saved user choice;
@@ -194,7 +367,11 @@ final class NotchModel: ObservableObject {
     /// buttons. Measured by laying out the peek once per top story and top inset,
     /// then reused, since the panel's frame is asked for on every mouse move.
     var peekHeight: CGFloat {
-        guard let day = feed?.latest else { return topInset + 190 }
+        peekHeight(for: feed?.latest)
+    }
+
+    func peekHeight(for day: Feed.Day?) -> CGFloat {
+        guard let day else { return topInset + 190 }
         let key = PeekKey(top: (day.topStory ?? day.cards.first)?.item, count: day.count, topInset: topInset, textSize: textSize)
         if let cached = peekHeightCache, cached.key == key { return cached.height }
         let height = PeekView.height(model: self, day: day)
@@ -325,9 +502,62 @@ final class NotchModel: ObservableObject {
     func collapse() {
         clearCopiedPrompt()
         showTextSizeLimit(nil)
+        showShortcutHints(false)
         pointerMovedInList(nil)
         mutate { $0.collapse() }
         syncIdleRetry()
+    }
+
+    /// Shows or hides List's ⌘1–⌘9 badges. They show only over the List,
+    /// with nothing covering it.
+    func showShortcutHints(_ shown: Bool) {
+        let shown = shown && mode == .expanded && viewMode == .list && whatsNew == nil
+        guard shortcutHints.shown != shown else { return }
+        shortcutHints.shown = shown
+        DebugHooks.log("shortcutHints \(shown)")
+    }
+
+    /// ⌘1–⌘9 in List: opens the day's item with that number, as a click on it
+    /// would. False when the List isn't showing.
+    func openListItem(number: Int) -> Bool {
+        guard mode == .expanded, viewMode == .list, whatsNew == nil else { return false }
+        showShortcutHints(false)
+        guard let card = day?.cards.first(where: { ListShortcut.number(forItemAt: $0.id) == number }) else { return true }
+        DebugHooks.log("shortcut ⌘\(number) opens item \(card.id + 1)")
+        open(card.item.url)
+        return true
+    }
+
+    /// ↑ or ↓ in List: the next or previous item to the top, as the same key
+    /// moves Cards a card (`ListKeyScroll`). Animated unless it's a held key's
+    /// repeat or Reduce Motion is on.
+    func stepList(_ move: ScrollPager.Move, animated: Bool) {
+        guard viewMode == .list, whatsNew == nil, let scroll = listScrollView, let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        let viewport = clip.bounds.height
+        let maxOffset = max(0, document.frame.height - viewport)
+        let offset = listScrollTarget ?? clip.bounds.origin.y
+        let stops = ListKeyScroll.stops(labelTops: listLabelTops.values.map(Double.init), itemTops: listItemFrames.values.map { Double($0.minY) })
+        guard let target = ListKeyScroll.target(from: Double(offset), forward: move == .next, stops: stops, viewport: Double(viewport), maxOffset: Double(maxOffset)) else { return }
+        let origin = NSPoint(x: clip.bounds.origin.x, y: CGFloat(target))
+        DebugHooks.log("list step \(move) \(Int(offset)) -> \(Int(target)) of \(Int(maxOffset))")
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            listScrollTarget = origin.y
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.2
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                clip.animator().setBoundsOrigin(origin)
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.listScrollTarget == origin.y else { return }
+                    self.listScrollTarget = nil
+                }
+            })
+        } else {
+            listScrollTarget = nil
+            clip.setBoundsOrigin(origin)
+        }
+        scroll.reflectScrolledClipView(clip)
     }
 
     /// ⌘+ (+1) or ⌘− (−1) in List: a size bigger or smaller, or at either end
@@ -515,7 +745,9 @@ final class NotchModel: ObservableObject {
         }
         guard mode == .expanded, dragOut == nil else { return false }
         let text = text ?? card.item.copyText
-        guard let source = DragOut.begin(card, text: text, ended: { [weak self] operation in self?.endDragOut(operation) }) else { return false }
+        guard let source = DragOut.begin(card, text: text,
+                                         moved: { [weak self] point in self?.dragOutMoved(point) },
+                                         ended: { [weak self] operation in self?.endDragOut(operation) }) else { return false }
         dragOut = source
         dragOutCount += 1
         draggedItem = card.item
@@ -530,6 +762,9 @@ final class NotchModel: ObservableObject {
     }
 
     var isDraggingOut: Bool { dragOut != nil }
+    /// Where a story being dragged out is, on screen, as it moves and where it
+    /// ends, for the panel to let a drop beside the shape through to what's under it.
+    var dragOutMoved: (NSPoint) -> Void = { _ in }
     /// Drags out started so far, so a press can tell that one started during it
     /// (from a Copy icon inside it), even after the drag has ended.
     private(set) var dragOutCount = 0
@@ -542,7 +777,12 @@ final class NotchModel: ObservableObject {
     }
 
     private func updateHoveredItem() {
-        let hit = listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
+        // With a menu open, the pointer is on the menu, not on the rows under
+        // it: following it there redrew the panel, and with it the open menu,
+        // on every row crossed. The hover catches up when the menu closes.
+        guard !isMenuOpen else { return }
+        // Under What's New the rows are covered: none is hovered, until it closes.
+        let hit = whatsNew != nil ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
         if hit != hoveredItem { hoveredItem = hit }
     }
 
@@ -701,9 +941,23 @@ final class NotchModel: ObservableObject {
         if copied != nil { copied = nil }
     }
 
+    func setHiddenSettled(_ settled: Bool) {
+        let next = settled && mode == .hidden
+        guard isHiddenSettled != next else { return }
+        isHiddenSettled = next
+    }
+
     private func mutate(caller: String = #function, _ transition: (inout NotchState) -> [NotchState.Effect]) {
         let before = state.phase
-        let effects = transition(&state)
+        var next = state
+        let effects = transition(&next)
+        if next.mode != state.mode {
+            willChangeMode?(next)
+        }
+        if next.mode != .hidden && isHiddenSettled {
+            isHiddenSettled = false
+        }
+        state = next
         if state.mode != .expanded, whatsNew != nil { closeWhatsNew() }
         if state.phase != before {
             DebugHooks.log("phase \(before) -> \(state.phase) (mode=\(state.mode)) from \(caller)")
@@ -764,7 +1018,8 @@ final class NotchModel: ObservableObject {
         textSizeLimit: TextSize.Limit? = nil,
         listening: Listening? = nil,
         geometry: NotchGeometry = .preview,
-        whatsNew: WhatsNew.Sheet? = nil
+        whatsNew: WhatsNew.Sheet? = nil,
+        shortcutHints: Bool = false
     ) -> NotchModel {
         let defaults = UserDefaults(suiteName: "daily-preview")!
         defaults.removePersistentDomain(forName: "daily-preview")
@@ -789,6 +1044,7 @@ final class NotchModel: ObservableObject {
             model.draggedItem = model.cards[draggedCard].item
         }
         if let whatsNew { model.whatsNew = whatsNew }
+        model.showShortcutHints(shortcutHints)
         return model
     }
     #endif

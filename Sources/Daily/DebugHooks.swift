@@ -10,20 +10,23 @@ import DailyCore
 ///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/shots"
 ///   scripts/debug.sh expand | cards | list | next | prev | older | newer | today | collapse | hover | hide | capture | refresh
 ///   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time and re-evaluate the 9:00 AM release gate)
-///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:cmd-plus | key:cmd-minus
+///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
+///   scripts/debug.sh cmd:down | cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
 ///   scripts/debug.sh text:large | text:medium | text:small   (the menu's List Text Size)
-///   scripts/debug.sh click:<x>,<y>   (points from the panel's top-left)
+///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
 ///   scripts/debug.sh drag:<x>,<y>,<dy>[,<ms>]   (press, move dy points down (negative is up) over ms, release)
 ///   scripts/debug.sh swipe:up | swipe:down | swipe:left | swipe:right | swipe:flick | wheel:up | wheel:down
+///   scripts/debug.sh burst:<command>   (runs the command, capturing the screen around the panel for 0.8 s)
+///   scripts/debug.sh watch:<command>   (runs the command, logging main-thread stalls over 20 ms for 0.8 s)
 ///   scripts/debug.sh menu | menu:<item> | menu@<x>,<y>[:<item>] | menu-click@<x>,<y>[:<item>] | about | bug-url
 ///   scripts/debug.sh listen | listen-toggle | listen-next | listen-prev | listen-stop
 ///   scripts/debug.sh feed:<path>   (show this feed file as if just fetched; inside the container)
 ///
-/// `menu` right-clicks the middle of the panel, captures the menu that opens
-/// and closes it again. `menu:<item>` types the item's name, as a person can
-/// in any menu, presses → to open its submenu, and captures both together.
-/// `menu@<x>,<y>` right-clicks that point instead (points from the panel's
-/// top-left), so a story's own menu opens. `menu-click@<x>,<y>` left-clicks
+/// `menu` right-clicks the middle of the shape's top, captures the menu that
+/// opens and closes it again. `menu:<item>` types the item's name, as a person
+/// can in any menu, presses → to open its submenu, and captures both together.
+/// `menu@<x>,<y>` right-clicks that point instead (points from the black
+/// shape's top-left), so a story's own menu opens. `menu-click@<x>,<y>` left-clicks
 /// that point instead, for a menu a button opens (a card's "+3 more"), and
 /// with `:<item>` chooses that item: it presses ↓ down to it and Return, as
 /// a person can. `about` opens the About window and captures it.
@@ -71,14 +74,26 @@ final class DebugHooks {
     private var menuObserver: NSObjectProtocol?
     private var openMenu: NSMenu?
 
-    static func installIfEnabled(model: NotchModel, panel: NSPanel) -> DebugHooks? {
+    static func installIfEnabled(model: NotchModel, panel: NSPanel, shapeFrame: @escaping () -> NSRect) -> DebugHooks? {
         guard ProcessInfo.processInfo.environment["DAILY_DEBUG"] == "1" else { return nil }
-        return DebugHooks(model: model, panel: panel)
+        return DebugHooks(model: model, panel: panel, shapeFrame: shapeFrame)
     }
 
-    private init(model: NotchModel, panel: NSPanel) {
+    /// Where the shape drawn in the panel is on screen. Open in Cards, the
+    /// panel is wider than it (`NotchLayout.panelSize`).
+    private let shapeFrame: () -> NSRect
+
+    /// A point given from the shape's top-left, as the commands take them, in
+    /// the panel's coordinates, which run up from its bottom-left.
+    private func panelPoint(x: Double, y: Double) -> NSPoint {
+        let shape = shapeFrame().offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
+        return NSPoint(x: shape.minX + x, y: shape.maxY - y)
+    }
+
+    private init(model: NotchModel, panel: NSPanel, shapeFrame: @escaping () -> NSRect) {
         self.model = model
         self.panel = panel
+        self.shapeFrame = shapeFrame
         captureDir = ProcessInfo.processInfo.environment["DAILY_CAPTURE_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let captureDir { try? FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true) }
 
@@ -118,7 +133,7 @@ final class DebugHooks {
             .dropFirst()
             .sink { copied in Self.log("copied \(copied.map { "\($0.what) \"\($0.title)\"" } ?? "cleared")") }
             .store(in: &cancellables)
-        model.$hoveredItem
+        model.listHover.$item
             .dropFirst()
             .removeDuplicates()
             .sink { title in Self.log("hoveredItem \(title.map { "\"\($0.prefix(40))\"" } ?? "none")") }
@@ -127,11 +142,20 @@ final class DebugHooks {
 
     private func run(_ command: String) {
         Self.log("\(command)")
+        if command.hasPrefix("burst:") {
+            watchStalls()
+            burst()
+            return run(String(command.dropFirst("burst:".count)))
+        }
+        if command.hasPrefix("watch:") {
+            watchStalls()
+            return run(String(command.dropFirst("watch:".count)))
+        }
         switch command {
         case "expand": model.expand()
         case "collapse": model.collapse()
-        case "list": model.viewMode = .list
-        case "cards": model.viewMode = .cards
+        case "list": model.switchView(to: .list)
+        case "cards": model.switchView(to: .cards)
         case "next": model.nextCard()
         case "prev": model.previousCard()
         case "hover": model.hoverNotch()
@@ -178,6 +202,8 @@ final class DebugHooks {
         case "quit": NSApp.terminate(nil)
         case "bug-url": Self.log("bug-url \(AboutAndFeedback.bugReportURL(hasNotch: model.geometry.hasNotch)?.absoluteString ?? "none")")
         case let key where key.hasPrefix("key:"): press(String(key.dropFirst(4)))
+        case "cmd:down": pressCommand(down: true)
+        case "cmd:up": pressCommand(down: false)
         case let hold where hold.hasPrefix("key-hold:"): self.hold(String(hold.dropFirst(9)))
         case let click where click.hasPrefix("click:"): self.click(String(click.dropFirst(6)))
         case let drag where drag.hasPrefix("drag:"): self.drag(String(drag.dropFirst(5)))
@@ -191,6 +217,8 @@ final class DebugHooks {
         "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
         "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"),
         "cmd-plus": (24, "="), "cmd-minus": (27, "-"),
+        "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
+        "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
     ]
 
     /// Shows the feed in this file as if it had just been fetched (for a new
@@ -201,6 +229,21 @@ final class DebugHooks {
             Self.log("feed loaded \(path), latest \(model.feed?.latest.date ?? "none")")
         } catch {
             Self.log("feed \(path) failed: \(error)")
+        }
+    }
+
+    /// The left ⌘ key pressed alone, or released, as a modifier change. Pressed,
+    /// it captures once List's badges have had time to show.
+    private func pressCommand(down: Bool) {
+        guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: down ? .command : [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: panel.windowNumber, context: nil, characters: "",
+                                           charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55)
+        else { return Self.log("couldn't make a ⌘ event") }
+        NSApp.postEvent(event, atStart: false)
+        guard down else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + ListShortcut.revealDelay + 0.3) { [weak self] in
+            self?.capture("cmd-held")
         }
     }
 
@@ -241,8 +284,7 @@ final class DebugHooks {
     private func click(_ point: String) {
         let parts = point.split(separator: ",").compactMap { Double($0) }
         guard parts.count == 2 else { return Self.log("click needs x,y") }
-        // Window coordinates run up from the bottom.
-        let location = NSPoint(x: parts[0], y: panel.frame.height - parts[1])
+        let location = panelPoint(x: parts[0], y: parts[1])
         let post = { [panel] (type: NSEvent.EventType) in
             if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
@@ -261,8 +303,8 @@ final class DebugHooks {
         let (x, y, dy) = (parts[0], parts[1], parts[2])
         let duration = (parts.count > 3 ? parts[3] : 300) / 1000
         let steps = 12
-        let post = { [panel] (type: NSEvent.EventType, offset: Double) in
-            let location = NSPoint(x: x, y: panel.frame.height - (y + offset))
+        let post = { [panel, weak self] (type: NSEvent.EventType, offset: Double) in
+            guard let location = self?.panelPoint(x: x, y: y + offset) else { return }
             if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
                 NSApp.postEvent(event, atStart: false)
@@ -380,8 +422,8 @@ final class DebugHooks {
                 RunLoop.main.add(timer, forMode: .common)
             }
         }
-        // Points from the panel's top-left; the event's are from its bottom-left
-        let location = point.map { NSPoint(x: $0.x, y: panel.frame.height - $0.y) } ?? NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 12)
+        // Points from the shape's top-left; by default, the middle of its top
+        let location = point.map { panelPoint(x: $0.x, y: $0.y) } ?? panelPoint(x: shapeFrame().width / 2, y: 12)
         guard leftClick else {
             if let event = NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
@@ -474,23 +516,77 @@ final class DebugHooks {
         Self.log("captured \(file.lastPathComponent) windows=\(windows.count)")
     }
 
+    /// Logs, 0.8 s on, every gap of more than 20 ms in the main thread's run
+    /// loop, from when it began, e.g. "main stalls: 0+38ms": frames an
+    /// animation would have skipped.
+    private func watchStalls() {
+        let begin = ProcessInfo.processInfo.systemUptime
+        var last = begin
+        var gaps: [String] = []
+        let watch = Timer(timeInterval: 0.002, repeats: true) { timer in
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - last > 0.02 { gaps.append("\(Int((last - begin) * 1000))+\(Int((now - last) * 1000))ms") }
+            last = now
+            if now - begin > 0.8 {
+                timer.invalidate()
+                let report = gaps.isEmpty ? "none" : gaps.joined(separator: " ")
+                MainActor.assumeIsolated { DebugHooks.log("main stalls: \(report)") }
+            }
+        }
+        RunLoop.main.add(watch, forMode: .common)
+    }
+
+    /// Captures the screen around the panel as fast as it can for 0.8 s, off
+    /// the main thread so the animation runs as it would: a motion seen frame
+    /// by frame, panel and all, where it really is on screen.
+    private func burst() {
+        guard let captureDir, let createImage = Self.createImage, let screen = panel.screen else { return }
+        let width: CGFloat = 800
+        let rect = CGRect(x: screen.frame.midX - width / 2, y: 0, width: width, height: 700)
+        let start = counter + 1
+        counter += 1
+        Thread.detachNewThread {
+            var shots: [(Double, CGImage)] = []
+            let begin = ProcessInfo.processInfo.systemUptime
+            while ProcessInfo.processInfo.systemUptime - begin < 0.8 {
+                // 1 << 0 = optionOnScreenOnly; 1 = boundsIgnoreFraming
+                if let image = createImage(rect, 1 << 0, 0, 1)?.takeRetainedValue() {
+                    shots.append((ProcessInfo.processInfo.systemUptime - begin, image))
+                }
+            }
+            for (index, shot) in shots.enumerated() {
+                let file = captureDir.appendingPathComponent(String(format: "burst%02d-%03d-%03dms.png", start, index, Int(shot.0 * 1000)))
+                try? NSBitmapImageRep(cgImage: shot.1).representation(using: .png, properties: [:])?.write(to: file)
+            }
+            let count = shots.count
+            DispatchQueue.main.async { DebugHooks.log("burst \(count) frames") }
+        }
+    }
+
     private func capture(_ name: String, window: Int? = nil) {
         guard let captureDir, let createImage = Self.createImage else { return }
-        // .null bounds = the window's own bounds; 1<<3 = optionIncludingWindow;
+        // .null bounds = the window's own bounds; the panel is cropped to the
+        // shape drawn in it, in screen coordinates that run down from the top
+        // of the main screen. 1<<3 = optionIncludingWindow;
         // 1|8 = boundsIgnoreFraming | bestResolution.
-        guard let image = createImage(.null, 1 << 3, UInt32(window ?? panel.windowNumber), 1 | 8)?.takeRetainedValue() else { return }
+        var bounds = CGRect.null
+        if window == nil, let top = NSScreen.screens.first?.frame.maxY {
+            let shape = shapeFrame()
+            bounds = CGRect(x: shape.minX, y: top - shape.maxY, width: shape.width, height: shape.height)
+        }
+        guard let image = createImage(bounds, 1 << 3, UInt32(window ?? panel.windowNumber), 1 | 8)?.takeRetainedValue() else { return }
         let rep = NSBitmapImageRep(cgImage: image)
         counter += 1
         let file = captureDir.appendingPathComponent(String(format: "%02d-%@.png", counter, name))
         try? rep.representation(using: .png, properties: [:])?.write(to: file)
         let frame = panel.frame
-        Self.log("captured \(file.lastPathComponent) panel=\(Int(frame.origin.x)),\(Int(frame.origin.y)) \(Int(frame.width))x\(Int(frame.height)) key=\(panel.isKeyWindow) ignoresMouse=\(panel.ignoresMouseEvents)")
+        Self.log("captured \(file.lastPathComponent) panel=\(Int(frame.origin.x)),\(Int(frame.origin.y)) \(Int(frame.width))x\(Int(frame.height)) key=\(panel.isKeyWindow) ignoresMouse=\(panel.ignoresMouseEvents) alpha=\(panel.alphaValue)")
     }
 }
 #else
 @MainActor
 final class DebugHooks {
     static func log(_ line: @autoclosure () -> String) {}
-    static func installIfEnabled(model: NotchModel, panel: NSPanel) -> DebugHooks? { nil }
+    static func installIfEnabled(model: NotchModel, panel: NSPanel, shapeFrame: @escaping () -> NSRect) -> DebugHooks? { nil }
 }
 #endif

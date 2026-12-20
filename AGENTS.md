@@ -29,7 +29,7 @@ A Mac app that shows the blog's Daily AI news in the notch.
 ## Verifying
 
 - For anything visible, render every state with `.build/debug/Daily --snapshot <dir>` and look at the PNGs.
-- Run one copy at a time: two copies both draw over the notch. Quit the copies you started when you're done (`pkill -x Daily`). It has no Dock icon, so it's not in Force Quit.
+- Run one copy at a time (`pkill -x Daily` before launching yours; two copies both draw over the notch, and it has no Dock icon so it's not in Force Quit). When you're done, quit yours and relaunch `/Applications/SkySlip.app` if installed, unless I ask you to leave your copy running.
 
 ## Branches
 

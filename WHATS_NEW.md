@@ -8,6 +8,19 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 - **Listen to the day.** Press Listen and your Mac reads every story aloud. Space pauses, and ⏮ ⏭ skip between stories. <!-- icon: speaker.wave.2 -->
 
+## 1.0.3
+
+- **Arrow keys in List.** ↑ and ↓ move List one story at a time, the same way round as in Cards. <!-- icon: arrow.up.arrow.down -->
+
+## 1.0.2
+
+- **Open a story from the keyboard.** In List, ⌘1 to ⌘9 open the day's first nine stories. Hold ⌘ to see their numbers. <!-- icon: command -->
+
+## 0.2.19
+
+- **Smoother List and Cards.** Switching from Cards to List glides open, without the notch jumping sideways. <!-- icon: square.stack -->
+- **Snappier menus.** The right-click and menu bar menus follow the pointer without lagging behind. <!-- icon: contextualmenu.and.cursorarrow -->
+
 ## 0.2.18
 
 - **What's New in SkySlip.** Right-click the notch and choose What's New in SkySlip… to see what changed since you last looked. <!-- icon: sparkles -->

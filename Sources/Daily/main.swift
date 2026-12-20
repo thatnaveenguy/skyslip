@@ -10,6 +10,15 @@ import DailyCore
 
 MainActor.assumeIsolated {
     let arguments = CommandLine.arguments
+    if arguments.contains("--help") || arguments.contains("-h") {
+        print("""
+        Usage: Daily [options]
+          --reset              Forget what was read, so today pops again
+          --snapshot <dir>     Render every state to PNGs and exit (debug builds only)
+          -h, --help           Show this help and exit
+        """)
+        exit(0)
+    }
     #if DEBUG
     if let index = arguments.firstIndex(of: "--snapshot") {
         exit(Snapshot.run(arguments: Array(arguments[(index + 1)...])))

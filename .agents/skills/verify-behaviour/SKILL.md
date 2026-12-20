@@ -1,17 +1,24 @@
 ---
 name: verify-behaviour
-description: How to check SkySlip's behaviour in the real running app (hover, popping, timers, keys, clicks outside). Use when a change affects behaviour rather than only looks, or when debugging how the running app acts.
+description: How to check SkySlip's behaviour in the real running app (hover, popping, timers, keys, clicks outside, menus). Use when a change affects behaviour rather than only looks, or when debugging how the running app acts.
 ---
 
 # Verifying behaviour
 
-Snapshots aren't enough for hover, popping, timers or keys.
+Snapshots aren't enough for hover, popping, timers, menus or keys.
 
 1. Build a debug bundle: `CONFIGURATION=debug scripts/bundle.sh`.
-2. Quit any running copy first (`pkill -x Daily`): two copies both draw over the notch.
-3. Run it with `DAILY_DEBUG=1 DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/<dir>"`.
-4. Drive it with `scripts/debug.sh` and read `<dir>/debug.log`, which logs every state change.
-5. For hover, put the real pointer on the notch with computer use. A shell can't move the pointer without Accessibility permission; don't ask me to grant it.
-6. Quit the copies you started when you're done (`pkill -x Daily`). It has no Dock icon, so it's not in Force Quit.
+2. Run one copy at a time (`pkill -x Daily` before launching yours; two copies both draw over the notch, and it has no Dock icon so it's not in Force Quit).
+3. Launch it with `DAILY_DEBUG=1 DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/<dir>"`.
+4. Drive view, layout and key flows with `scripts/debug.sh` and read `<dir>/debug.log`, which logs every state change.
+5. **For real pointer input (hover, clicks outside, right-click menus, sweeps):**
+   - `scripts/debug.sh` (`NSApp.postEvent`) skips WindowServer, and `CGEvent.post` from *inside* `Daily` is silently dropped because `Daily` is App-Sandboxed and ad-hoc re-signed each build. Don't use either to judge WindowServer routing, global monitors, hover or menu tracking.
+   - Instead, check from an external shell process whether this host has permission: `CGPreflightPostEventAccess()` and `AXIsProcessTrusted()`.
+   - When true, drive the real pointer from a standalone Swift CLI using `CGEvent.post(tap: .cghidEventTap)` (locating `Daily`'s panel and pop-up menu windows with `CGWindowListCopyWindowInfo`). For continuous sweeps (e.g. menu tracking or 120 Hz trackpad cadence), use `QOS_CLASS_USER_INTERACTIVE` and `mach_wait_until`—`usleep` timer coalescing leaves gaps that mask starvation bugs.
+   - If the shell doesn't have permission, ask me to grant it (or fall back to computer use, checking that it reproduces the bug on unfixed code first).
+6. **Validate the harness before trusting a pass:**
+   - Reproduce the bug with the fix off first (a same-binary A/B toggle is best). If the unfixed build looks fine, debug the harness before trusting the fix.
+   - When an action silently does nothing, check `debug.log`, `CGSessionCopyCurrentDictionary()` (`CGSSessionScreenIsLocked`), `NSWorkspace.shared.frontmostApplication`, and `panel.isOnActiveSpace` before moving on.
+7. When you're done, quit your debug copy and relaunch `/Applications/SkySlip.app` if installed, unless I ask you to leave your copy running.
 
 More flags (local feed, forgetting what was read, updates) are in `DEVELOPMENT.md#build-and-run`.

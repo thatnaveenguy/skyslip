@@ -3,16 +3,17 @@ import AppKit
 import DailyCore
 import SwiftUI
 
-/// `Daily --snapshot <dir> [--feed <file or url>]` renders each state of the
-/// notch over a stand-in menu bar to PNGs, for checking a change (and for PR
-/// screenshots) without screen-recording permission.
+/// `Daily --snapshot <dir> [--feed <file or url>] [--demo]` renders each state
+/// of the notch over a stand-in menu bar to PNGs, for checking a change (and for
+/// PR screenshots) without screen-recording permission. `--demo` renders only
+/// the README animation's frames.
 @MainActor
 enum Snapshot {
     static func run(arguments: [String]) -> Int32 {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         guard let dir = arguments.first(where: { !$0.hasPrefix("--") }) else {
-            print("usage: Daily --snapshot <dir> [--feed <path or url>]")
+            print("usage: Daily --snapshot <dir> [--feed <path or url>] [--demo]")
             return 2
         }
         let source: URL
@@ -38,6 +39,23 @@ enum Snapshot {
         let last = today.count - 1
         let builders = today.firstIndex { $0.section.heading == "Builders" } ?? 0
         let firstPrompt = today.firstIndex { $0.item.isPrompt } ?? last
+
+        // `--demo`: only the frames the README's notch animation is built from
+        // (demo/make.sh), at the text size people start with: the
+        // pill, the peek, List, every card of the day and the first prompt's sheet.
+        if arguments.contains("--demo") {
+            let frames: [(String, NotchModel.Mode, ViewMode, Int, Bool, Bool)] = [
+                ("pill", .pill, .cards, 0, true, false),
+                ("peek", .peek, .cards, 0, true, false),
+                ("list", .expanded, .list, 0, false, false),
+            ] + today.indices.map { ("card\($0)", .expanded, .cards, $0, false, false) }
+                + [("sheet", .expanded, .cards, firstPrompt, false, true)]
+            for (name, mode, viewMode, index, unread, sheet) in frames {
+                let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, unread: unread, sheetOpen: sheet)
+                guard write(scene(model, unread: unread, count: feed.latest.count, listEnd: false), name: name, to: out) else { return 1 }
+            }
+            return 0
+        }
         let oldest = feed.days.count - 1
         let longLinks = longestLinks(feed, prompt: false)
         let longPromptLinks = longestLinks(feed, prompt: true)
@@ -107,12 +125,14 @@ enum Snapshot {
         let limits = ["3a8-list-text-smallest", "3a9-list-text-largest"].map {
             (($0, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)
         }
-        let all = unsized + limits
+        // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
+        let shortcuts = [(("3a10-list-shortcuts", NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
+        let all = unsized + limits + shortcuts
         // List and the peek at the text sizes below Large: the same shots,
         // named "…-text-medium" and "…-text-small".
         let sized: Set<String> = ["2-peek", "2b-peek-short-story", "2c-peek-long-story",
                                   "3a-list", "3a2-list-prompts", "3a4-list-prompt-long", "3a5-list-prompt-long-open",
-                                  "3a6-list-story-hover", "3a7-list-prompt-hover"]
+                                  "3a6-list-story-hover", "3a7-list-prompt-hover", "3a10-list-shortcuts"]
         let runs = all.map { ($0, TextSize.large) } + [TextSize.medium, .small].flatMap { size in
             all.filter { sized.contains($0.0.0) }.map { ($0, size) }
         }
@@ -123,7 +143,8 @@ enum Snapshot {
                 ? (listEnd ? feed.latest.cards.last { $0.item.isPrompt } : feed.latest.topStory)?.item.title : nil
             let limit: TextSize.Limit? = baseName.hasSuffix("-text-smallest") ? .smallest : baseName.hasSuffix("-text-largest") ? .largest : nil
             let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, dayIndex: day, unread: unread, copied: copied, hovered: hovered, sheetOpen: sheet, waitingStatus: waiting, placement: placement,
-                                           textSize: limit == .smallest ? .small : textSize, textSizeLimit: limit)
+                                           textSize: limit == .smallest ? .small : textSize, textSizeLimit: limit,
+                                           shortcutHints: baseName.hasSuffix("-shortcuts"))
             if baseName.hasSuffix("-open"), feed.days.indices.contains(long.at.day), feed.days[long.at.day].cards.indices.contains(long.at.card) {
                 model.toggleListPrompt(feed.days[long.at.day].cards[long.at.card].item.title)
             }

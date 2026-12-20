@@ -16,6 +16,7 @@ What users see is in the [README](README.md). This is how the app gets its news,
 - **What's new, when asked.** Updates install without a word, so *What's New in SkySlip…* in the right-click menu (and the menu bar icon's menu) is where people see what changed. It opens the panel with the notes over the day, in the view they last used, and Got it, × or Esc puts the day back as it was. Nothing shows by itself. The notes are [WHATS_NEW.md](WHATS_NEW.md), copied into the bundle by `scripts/bundle.sh` and read the first time the menu needs them: no network, no timers, nothing at launch. The app keeps one value, `lastSeenWhatsNew`, the version whose notes it last showed, and lists every version after it up to the one running, so someone who skipped updates sees them all, newest first, up to 10 lines and then a link to every release. With nothing new it shows the running version's notes again. A new install starts from its own version. See [What's new](#whats-new) for writing them.
 - **Drag a story out.** A row in List, or a card in Cards, drags out as an ordinary `NSDraggingSession` (`Sources/Daily/DragOut.swift`), so it needs no entitlement. It carries one thing, plain text, the same text the item's Copy icon copies: the whole post (`Feed.Item.copyText`), a prompt card's included. Only a List prompt panel's icon carries just the prompt (`promptText`). So a drop lands as a paste would, in every app. Cards already drag up and down to page, so a card leaves sideways, or when a paging drag carries the pointer past the panel's edge (`DragIntent`). Every Copy icon is also a handle (`dragsOut` in `NotchViews.swift`): dragged in any direction it takes its item out carrying what it copies, and a click still copies. A List prompt's row and its panel's icon can both start the drag on the same event; the icon's text wins (`DragOut.replaceText`). The model keeps the session's source, so rebuilding the views (`renderToken`) can't end a drag, and keys and swipes go to the drag while it lasts. The panel only closes on a click outside, so it stays open through the drag and after the drop.
 - **A card always holds its story.** A Cards poster is a fixed 420×490 and never scrolls, so a swipe anywhere on it pages. A story card keeps 28pt clear above and below the story. If the story doesn't fit that way at its own size (or its hook runs past 5 lines there), the type steps down, the headline faster than the hook, while the hook can stay at 14pt or more (`StoryType` in `Sources/DailyCore/StoryType.swift`, tried in order by a `ViewThatFits`). Only past that is the hook cut under a fade, with *Show full story* opening a sheet with the whole story, the @handle and every link (`StorySheetType`); a long prompt does the same with *Show full prompt*. A prompt card's headline steps down the same way (`PromptType.headlineSizes`), then its prompt is cut shorter than 7 lines, so *Show full prompt*, the @handle and Copy always stay on the card. The big number behind the card hides on a card that had to give way. The links row keeps to 2 lines on every card: the links that fit, then *+N more*, a menu of the rest (`LinkFold`); a link too long for a line is cut short with "…". The sizes are measured before the `ViewThatFits`, not inside its candidates: measuring lays out a hosting view, and SwiftUI aborts if that happens while it builds them. A card that fits pays for none of this: the first size tried is the one it always had.
+- **List and Cards switch without the window moving.** The open panel is one size, room for List and Cards both (`NotchLayout.panelSize`), and only the black shape springs between them. Resizing a window while it's on screen, macOS can show it moved a frame before the content redrawn for it, and as the panel grows from the middle to stay under the notch, that read as the panel jumping sideways. Beside the Cards, the panel is see-through and lets clicks and scrolls through to what's under it (`passClicksOutsideShape`, from the pointer's real position, while the panel is open). Switching builds the new view hidden first and starts the spring on the run loop's next turn, once SwiftUI has drawn it (`NotchModel.switchView(to:)`), as building the List takes tens of milliseconds and would otherwise eat the spring's first frames. A block queued straight from the click isn't enough: it runs before SwiftUI's update. The drop of a story dragged out of the panel goes through beside the Cards too (`DragOut` reports where the drag is).
 - **Sandboxed and nothing private.** The app runs inside the macOS App Sandbox (`Support/Daily.entitlements`) with only outbound network access (`network.client`) and Sparkle's updater XPC channels (`Installer.xpc`). Debug hooks, screen-capture helpers and `DAILY_*` overrides are compiled out of release builds (`#if DEBUG`). The notch panel is an ordinary borderless window placed over the notch, above the menu bar. Macs without a notch get the same pill at the top centre. If another app already occupies the physical notch at launch—or the user chooses *Move to Menu Bar* from the right-click menu—SkySlip switches to a monochrome menu bar status item (showing the unread count while unread) and anchors its peek and expanded views beneath it, tearing down its mouse-move monitors while idle. Re-opening the app from Spotlight or Applications opens the expanded view immediately. None of this needs Accessibility or Screen Recording permission.
 
 The diagram is [docs/how-it-works.svg](docs/how-it-works.svg), plain SVG you can edit by hand. It follows the reader's light or dark mode.
@@ -25,8 +26,9 @@ The diagram is [docs/how-it-works.svg](docs/how-it-works.svg), plain SVG you can
 Needs Xcode 16+ and macOS 14+.
 
 ```sh
-swift test                      # unit tests: feed decoding, paging through days, pop rules, ETag/304, colours
-scripts/bundle.sh               # build/SkySlip.app (universal, ad-hoc signed)
+git config core.hooksPath .githooks  # once per clone: blocks pushes to merged/closed PR branches
+swift test                           # unit tests: feed decoding, paging through days, pop rules, ETag/304, colours
+scripts/bundle.sh                    # build/SkySlip.app (universal, ad-hoc signed)
 open build/SkySlip.app
 ```
 
@@ -48,15 +50,26 @@ open build/SkySlip.app --args --reset
 # 3a9-list-text-largest show the tip that ⌘− at Small and ⌘+ at Large bring up.
 .build/debug/Daily --snapshot /tmp/shots --feed Tests/DailyCoreTests/Fixtures/latest.json
 
+# Re-shoot the README's notch animation (docs/notch-demo.svg) after a change to
+# how the pill, peek, List or Cards look. It renders the frames with
+# `--snapshot --demo` from one saved day (demo/feed.json), crops
+# them and builds the SMIL SVG. Needs ffmpeg and node. keyframes.mjs draws a few
+# moments of it in headless Chrome for a look, or for a PR's before and after.
+demo/make.sh
+node demo/keyframes.mjs docs/notch-demo.svg /tmp/keyframes.png
+
 # Drive and capture the real running app (debug builds only, no Screen Recording needed)
 open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/live"
 scripts/debug.sh expand   # also: cards, list, next, prev, older, newer, today, collapse, hover, hide, menubar, notch, capture, refresh
 scripts/debug.sh clock:2026-12-01T07:30:00+05:30   # pretend it's this time and re-evaluate the 9:00 AM release gate
-scripts/debug.sh key:up   # real key presses (key:down, key:left, key:right, key:t, key:esc, and key:cmd-plus and key:cmd-minus for List's text size)
+scripts/debug.sh key:up   # real key presses (key:down, key:left, key:right, key:t, key:esc, key:cmd-plus and key:cmd-minus for List's text size, and key:cmd-1 to key:cmd-9 to open a List item; key:up and key:down step List an item at a time as they step Cards)
+scripts/debug.sh cmd:down   # ⌘ pressed alone, as a modifier change: List's ⌘1–⌘9 badges show after a moment, and it captures them (cmd:up releases it)
 scripts/debug.sh key-hold:up   # a held key: one press, then 12 repeats at 30 a second, captured halfway (key-hold:up,40 for more)
-scripts/debug.sh swap-arrows   # the menu's "Natural arrow keys" toggle, which swaps what ↑ and ↓ do in Cards
+scripts/debug.sh burst:list   # run a command (here, switch to List) and capture the screen around the panel as fast as it can for 0.8 s, as burstNN-<frame>-<ms>.png: motion, frame by frame
+scripts/debug.sh watch:list   # run a command and log every main-thread stall over 20 ms for 0.8 s ("main stalls: 0+34ms"), frames an animation would skip. Time with this, not burst:, whose captures cause stalls of their own
+scripts/debug.sh swap-arrows   # the menu's "Natural arrow keys" toggle, which swaps what ↑ and ↓ do in Cards and List
 scripts/debug.sh text:small   # the menu's List Text Size (also text:medium, text:large)
-scripts/debug.sh click:215,190   # a real click, in points from the panel's top-left
+scripts/debug.sh click:215,190   # a real click, in points from the top-left of the black shape (also for drag:, menu@ and menu-click@)
 scripts/debug.sh drag:340,300,-120   # a real mouse drag on the card (negative is up)
 scripts/debug.sh swipe:up   # one hard trackpad swipe with its momentum (also swipe:down, swipe:left and swipe:right for the day, swipe:flick, wheel:up, wheel:down)
 scripts/debug.sh menu       # right-click, log and capture the menu, close it (also about, bug-url, windows, quit)

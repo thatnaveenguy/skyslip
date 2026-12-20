@@ -13,23 +13,25 @@ import SwiftUI
 @MainActor
 final class DragOut: NSObject, NSDraggingSource {
     private let card: Card
+    private let moved: (NSPoint) -> Void
     private let ended: (NSDragOperation) -> Void
     private weak var session: NSDraggingSession?
     private var text: String
 
-    private init(card: Card, text: String, ended: @escaping (NSDragOperation) -> Void) {
+    private init(card: Card, text: String, moved: @escaping (NSPoint) -> Void, ended: @escaping (NSDragOperation) -> Void) {
         self.card = card
         self.text = text
+        self.moved = moved
         self.ended = ended
     }
 
     /// Starts dragging `card`, carrying `text`, from the mouse-dragged event
     /// being handled now. Returns nil if there's no such event (a gesture replayed in a snapshot,
     /// say), so the caller carries on as if it hadn't asked.
-    static func begin(_ card: Card, text: String, ended: @escaping (NSDragOperation) -> Void) -> DragOut? {
+    static func begin(_ card: Card, text: String, moved: @escaping (NSPoint) -> Void, ended: @escaping (NSDragOperation) -> Void) -> DragOut? {
         guard let event = NSApp.currentEvent, event.type == .leftMouseDragged,
               let window = event.window, let view = window.contentView else { return nil }
-        let source = DragOut(card: card, text: text, ended: ended)
+        let source = DragOut(card: card, text: text, moved: moved, ended: ended)
         let item = NSDraggingItem(pasteboardWriter: pasteboardItem(text))
         let image = DragChip.image(for: card, scale: window.backingScaleFactor)
         // The chip hangs under the pointer from near its top-left corner, as a
@@ -72,8 +74,15 @@ final class DragOut: NSObject, NSDraggingSource {
         context == .outsideApplication ? .copy : []
     }
 
+    nonisolated func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        MainActor.assumeIsolated { moved(screenPoint) }
+    }
+
     nonisolated func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        MainActor.assumeIsolated { ended(operation) }
+        MainActor.assumeIsolated {
+            moved(screenPoint)
+            ended(operation)
+        }
     }
 }
 

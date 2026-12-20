@@ -26,6 +26,9 @@ struct NotchRootView: View {
         // does between modes, and when the "Showing …" line comes or goes.
         .animation(reduceMotion ? .reducedMotion : .panelOpen, value: model.viewMode)
         .animation(reduceMotion ? nil : .panelOpen, value: model.showsWaitingLine)
+        // Outside `.animation(..., value: model.mode)` so hiding/restoring the
+        // settled hidden shape behind the physical notch snaps without fading.
+        .opacity(model.placement == .notch && model.isHiddenSettled ? 0 : 1)
         .onChange(of: model.mode, initial: true) { _, mode in shownMode = mode }
         // The player comes and goes: the pill stays up while a day is read aloud.
         .animation(reduceMotion ? .reducedMotion : .panelOpen, value: model.listening != nil)
@@ -87,6 +90,9 @@ struct NotchRootView: View {
             .overlay(alignment: .bottom) { TextSizeLimitLayer(model: model) }
             .clipShape(shape)
             .overlay(shape.stroke(Theme.border, lineWidth: 1))
+            // Open, the panel fits List and Cards both; each sits where it
+            // would in a panel its own size.
+            .offset(x: -model.menuBarShapeInset)
             .id(shapeIdentity)
             .transition(.opacity)
         }
@@ -120,17 +126,13 @@ struct NotchMenu: View {
     @ObservedObject var model: NotchModel
 
     var body: some View {
-        Button("Check for news now") { Task { await model.refresh() } }
-        if let day = model.day {
-            Button("Open \(DayFormat.weekday(day.date)) on the blog") { model.open(day.url) }
-        }
         if let listening = model.listening {
             Button(listening.isPaused ? "Resume Listening" : "Pause Listening") { model.toggleListening() }
             Button("Stop Listening") { model.stopListening() }
         } else if let day = model.day {
             Button("Listen to \(DayFormat.weekday(day.date))") { model.listen() }
         }
-        Toggle("Open at login", isOn: Binding(get: { LoginItem.isEnabled }, set: { LoginItem.setEnabled($0) }))
+        Toggle("Open at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
         Button(model.movePlacementTitle) {
             model.setPlacement(model.placement == .menuBar ? .notch : .menuBar)
         }
@@ -152,9 +154,10 @@ struct NotchMenu: View {
     }
 }
 
-/// "Natural arrow keys", ticked by default: ↑ brings the next card, as a finger
-/// pushes a feed up. Unticked, ↓ does. Worded like the Mac's "Natural scrolling",
-/// with a line under it saying what it means where menus can show one.
+/// "Natural arrow keys", ticked by default: ↑ shows what's next in Cards and
+/// List, as a finger pushes a feed up. Unticked, ↓ does. Worded like the Mac's
+/// "Natural scrolling", with a line under it saying what it means where menus
+/// can show one.
 struct NaturalArrowKeysToggle: View {
     @ObservedObject var model: NotchModel
 
@@ -324,9 +327,19 @@ struct ExpandedView: View {
                 .padding(.top, model.topInset + NotchLayout.Cards.navTop)
                 .padding(.bottom, NotchLayout.Cards.navBottom)
             ZStack(alignment: .top) {
-                switch model.viewMode {
-                case .list: DailyList(model: model, day: day)
-                case .cards: DailyCards(model: model, day: day)
+                // While `switchView(to:)` builds the other view, it's here too,
+                // hidden. The List is laid out at its own width, the panel's in
+                // List, so it's built once, not again as the panel widens.
+                if model.hasView(.list) {
+                    DailyList(model: model, day: day)
+                        .frame(width: NotchLayout.expandedSize(viewMode: .list, topInset: model.topInset, placement: model.placement, showsWaitingLine: model.showsWaitingLine).width)
+                        .opacity(model.viewMode == .list ? 1 : 0)
+                        .allowsHitTesting(model.viewMode == .list)
+                }
+                if model.hasView(.cards) {
+                    DailyCards(model: model, day: day)
+                        .opacity(model.viewMode == .cards ? 1 : 0)
+                        .allowsHitTesting(model.viewMode == .cards)
                 }
                 if let sheet = model.whatsNew {
                     WhatsNewLayer(model: model, sheet: sheet)
@@ -452,7 +465,7 @@ struct DayNav: View {
 
     private func segment(_ mode: ViewMode, _ label: String) -> some View {
         let on = model.viewMode == mode
-        return Button { model.viewMode = mode } label: {
+        return Button { model.switchView(to: mode) } label: {
             Text(label)
                 .font(Theme.body(12))
                 .foregroundStyle(on ? Theme.headline : Theme.muted)
@@ -497,28 +510,38 @@ struct DailyList: View {
             .clipped()
         } else {
             // Follows the story being read aloud, as Cards does.
-            ResponsiveScrollView(scrollTo: model.listening?.current?.card, onPointer: { [weak model] point in model?.pointerMovedInList(point) }) { content }
+            ResponsiveScrollView(contentKey: contentKey,
+                                 scrollTo: model.listening?.current?.card,
+                                 onPointer: { [weak model] point in model?.pointerMovedInList(point) },
+                                 onMake: { [weak model] scroll in model?.listScrollView = scroll }) { content }
         }
-    }
-
-    /// The card number of each section's first item.
-    private var sectionStarts: [String: Int] {
-        var starts: [String: Int] = [:]
-        var count = 0
-        for section in day.sections {
-            starts[section.heading] = count
-            count += section.items.count
-        }
-        return starts
     }
 
     private var text: TextSizing { TextSizing(model.textSize) }
+
+    /// What `content` is built from here: the rows observe the rest (hover,
+    /// copied, press) themselves.
+    private struct ContentKey: Equatable {
+        var day: Feed.Day
+        var waiting: WaitingStatus?
+        var textSize: TextSize
+        /// The story being read aloud, whose dot is a waveform.
+        var reading: Int?
+    }
+
+    private var contentKey: ContentKey {
+        ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
+                   reading: model.listening?.current?.card)
+    }
 
     private var content: some View {
         list
             .coordinateSpace(name: ListItemFramesKey.space)
             .onPreferenceChange(ListItemFramesKey.self) { frames in
                 MainActor.assumeIsolated { model.listItemFrames = frames }
+            }
+            .onPreferenceChange(ListLabelTopsKey.self) { tops in
+                MainActor.assumeIsolated { model.listLabelTops = tops }
             }
     }
 
@@ -558,19 +581,16 @@ struct DailyList: View {
                 }
                 .padding(.bottom, 16)
 
-                let starts = sectionStarts
+                let firstNumbers = Self.firstIndices(of: day.sections)
                 let reading = model.listening?.current?.card
-                ForEach(day.sections) { section in
+                ForEach(Array(day.sections.enumerated()), id: \.element.id) { sectionIndex, section in
                     Section {
                         // IDs must be unique across the whole stack, not just the section,
-                        // or SwiftUI draws only one of two rows that share one:
-                        // the card's number in the day.
-                        ForEach(section.items.indices.map { ((starts[section.heading] ?? 0) + $0, section.items[$0]) }, id: \.0) { card, item in
+                        // or SwiftUI draws only one of two rows that share one.
+                        ForEach(section.items.indices.map { ("\(section.heading)-\($0)", $0, section.items[$0]) }, id: \.0) { _, index, item in
                             // 32pt between posts, and 45pt from a post to the
                             // next section's label, as on the blog
-                            ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize), isBeingRead: card == reading)
-                                .padding(.bottom, text.spacing(32))
-                                .responsiveScrollTarget(card)
+                            row(item, in: section, at: firstNumbers[sectionIndex] + index, reading: reading)
                         }
                     } header: {
                         Text(section.heading.uppercased()).kerning(0.6)
@@ -579,11 +599,35 @@ struct DailyList: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 13)
                             .padding(.bottom, 14)
+                            // Where ↑ and ↓ bring the section's first item to, label and all
+                            .background {
+                                GeometryReader { proxy in
+                                    Color.clear.preference(key: ListLabelTopsKey.self, value: [section.heading: proxy.frame(in: .named(ListItemFramesKey.space)).minY])
+                                }
+                            }
                     }
                 }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
+    }
+
+    /// The item at `number` in the day (from 0, in page order), marked so the
+    /// List can scroll to it while it's read aloud.
+    private func row(_ item: Feed.Item, in section: Feed.Section, at number: Int, reading: Int?) -> some View {
+        ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize),
+                isBeingRead: number == reading, shortcut: ListShortcut.number(forItemAt: number))
+            .padding(.bottom, text.spacing(32))
+            .responsiveScrollTarget(number)
+    }
+
+    /// Where each section's first item sits in the day, from 0, in page order.
+    private static func firstIndices(of sections: [Feed.Section]) -> [Int] {
+        var next = 0
+        return sections.map { section in
+            defer { next += section.items.count }
+            return next
+        }
     }
 }
 
@@ -597,15 +641,26 @@ struct DailyList: View {
 /// `onPointer` hears where the pointer is over the content, from AppKit rather
 /// than SwiftUI's hover, which a rebuild ends under a resting pointer: as it
 /// moves, and as the content scrolls under it. Nil once it's off the List.
-struct ResponsiveScrollView<Content: View>: NSViewRepresentable {
+///
+/// `contentKey` holds every value the content is built from that its views
+/// don't observe themselves. The content is handed to the hosting view again
+/// only when it changes: each time, the whole List is laid out again, 10 ms
+/// or more, and SwiftUI calls `updateNSView` for every change to the views
+/// around it, the List | Cards switch and the pointer moving onto a row among them.
+struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable {
     let content: Content
+    let contentKey: Key
     /// The row (marked with `responsiveScrollTarget`) to bring into view, a
     /// quarter of the way down: the story being read aloud.
     var target: Int?
     var onPointer: ((CGPoint?) -> Void)?
+    /// Hears the scroll view once it's made, for scrolling it from the keyboard.
+    var onMake: ((NSScrollView) -> Void)?
 
-    init(scrollTo target: Int? = nil, onPointer: ((CGPoint?) -> Void)? = nil, @ViewBuilder content: () -> Content) {
+    init(contentKey: Key, scrollTo target: Int? = nil, onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.contentKey = contentKey
         self.onPointer = onPointer
+        self.onMake = onMake
         self.content = content()
         self.target = target
     }
@@ -642,13 +697,27 @@ struct ResponsiveScrollView<Content: View>: NSViewRepresentable {
         // Scrolling moves the content under a resting pointer
         scroll.contentView.postsBoundsChangedNotifications = onPointer != nil
         context.coordinator.observe(scroll)
+        onMake?(scroll)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.content = AnyView(content.environment(\.self, context.environment))
-        context.coordinator.update(scroll)
+        // The environment is handed down whole; these are the parts that can
+        // change while the List is up.
+        let key = ContentKey(content: contentKey, reduceMotion: context.environment.accessibilityReduceMotion, colorScheme: context.environment.colorScheme)
+        if key != context.coordinator.contentKey {
+            context.coordinator.contentKey = key
+            context.coordinator.content = AnyView(content.environment(\.self, context.environment))
+            context.coordinator.update(scroll)
+        }
+        // Cheap when the target hasn't moved: it returns straight away.
         context.coordinator.scroll(scroll, to: target)
+    }
+
+    struct ContentKey: Equatable {
+        var content: Key
+        var reduceMotion: Bool
+        var colorScheme: ColorScheme
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -656,6 +725,7 @@ struct ResponsiveScrollView<Content: View>: NSViewRepresentable {
     @MainActor
     final class Coordinator {
         var content = AnyView(EmptyView())
+        var contentKey: ContentKey?
         private var observer: NSObjectProtocol?
         /// Each marked row's top in the content, as last laid out.
         private var tops: [Int: CGFloat] = [:]
@@ -665,13 +735,16 @@ struct ResponsiveScrollView<Content: View>: NSViewRepresentable {
         private weak var scroll: NSScrollView?
         private var animation: Timer?
         private var scrollObserver: NSObjectProtocol?
+        /// The width the content was last laid out at.
+        private var laidOutWidth: CGFloat?
 
         func observe(_ scroll: NSScrollView) {
             observer = NotificationCenter.default.addObserver(
                 forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
             ) { [weak self, weak scroll] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let scroll else { return }
+                    // Only a new width changes how the text wraps.
+                    guard let self, let scroll, scroll.contentView.bounds.width != self.laidOutWidth else { return }
                     self.update(scroll)
                 }
             }
@@ -688,8 +761,13 @@ struct ResponsiveScrollView<Content: View>: NSViewRepresentable {
         func update(_ scroll: NSScrollView) {
             guard let host = scroll.documentView?.subviews.first as? FirstMouseHostingView<AnyView> else { return }
             let width = scroll.contentView.bounds.width
+            // Not placed yet: laid out at no width, every word would wrap onto a
+            // line of its own, a whole day's worth of text work thrown away as
+            // soon as the real width comes.
+            guard width > 0 else { return }
+            laidOutWidth = width
             host.rootView = AnyView(
-                content.frame(width: max(width, 1))
+                content.frame(width: width)
                     .coordinateSpace(name: ScrollTargetTops.space)
                     .onPreferenceChange(ScrollTargetTops.self) { [weak self] tops in
                         MainActor.assumeIsolated {
@@ -801,6 +879,8 @@ struct ItemRow: View {
     var sizes: ItemSizes = .list
     /// Being read aloud: its bullet is a waveform in the section's colour.
     var isBeingRead = false
+    /// Its ⌘1–⌘9 shortcut in List, shown over its dot while ⌘ is held.
+    var shortcut: Int? = nil
 
     var body: some View {
         Group {
@@ -847,7 +927,8 @@ struct ItemRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             bullet
                 .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
-            withPostCopy(storyRuns, lineSpacing: sizes.lineSpacing)
+                .overlay(alignment: .trailing) { shortcutBadge }
+            withPostCopy(lineSpacing: sizes.lineSpacing)
         }
         .contentShape(Rectangle())
         .onTapGesture { model.open(item.url) }
@@ -874,7 +955,8 @@ struct ItemRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 bullet
                     .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
-                withPostCopy(promptHeaderRuns, lineSpacing: sizes.promptLineSpacing)
+                    .overlay(alignment: .trailing) { shortcutBadge }
+                withPostCopy(lineSpacing: sizes.promptLineSpacing)
             }
             .contentShape(Rectangle())
             .onTapGesture { model.open(item.url) }
@@ -891,24 +973,22 @@ struct ItemRow: View {
     /// moves when it comes and goes. SwiftUI can't draw a button inside a
     /// `Text`, so the icon is laid over that room, which Core Text finds.
     @ViewBuilder
-    private func withPostCopy(_ runs: Runs, lineSpacing: CGFloat) -> some View {
-        if sizes.copiesOnHover, let column = sizes.column {
-            let slotted = runs.withCopySlot(size: sizes.source)
-            let width = column
-            let place = slotted.measure.place(ofCharacterAt: slotted.slot, width: width)
+    private func withPostCopy(lineSpacing: CGFloat) -> some View {
+        if sizes.copiesOnHover, let width = sizes.column {
+            let slotted = SlottedRuns.cached(item: item, sizes: sizes, width: width) { runs }
             Text(slotted.text)
                 .tint(Theme.muted)
                 .lineSpacing(lineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: width, alignment: .leading)
-                .accessibilityLabel(Text(runs.text))
+                .accessibilityLabel(Text(slotted.label))
                 .accessibilityAction(named: "Copy") { model.copyPost(item) }
                 .overlay(alignment: Alignment(horizontal: .leading, vertical: .lastTextBaseline)) {
-                    if let place {
-                        postCopyIcon
+                    if let slotMidX = slotted.slotMidX {
+                        PostCopyIcon(model: model, hover: model.listHover, item: item, sizes: sizes)
                             // Level with the last line's lowercase letters, centred on the room kept for it
                             .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + sizes.source * 0.3 }
-                            .offset(x: (place.minX + place.maxX) / 2 - Self.iconTarget / 2)
+                            .offset(x: slotMidX - Self.iconTarget / 2)
                     }
                 }
         } else {
@@ -919,27 +999,8 @@ struct ItemRow: View {
         }
     }
 
-    /// The post's Copy icon: shown while the pointer is on the item (or it has
-    /// just copied), muted like the @handle. It turns into a green tick for 2
-    /// seconds; a click on it copies rather than opening the post.
-    private var postCopyIcon: some View {
-        let copied = model.isCopied(item, .post)
-        let shown = copied || model.hoveredItem == item.title
-        return Button { model.copyPost(item) } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .copySwap(copied)
-                .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
-                .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
-                .frame(width: Self.iconTarget, height: Self.iconTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
-        .opacity(shown ? 1 : 0)
-        .allowsHitTesting(shown)
-        .help(copied ? "Copied" : "Copy, or drag it out")
-        .accessibilityHidden(true)
-    }
+    /// The item's own paragraph: a prompt's lead-in line, or a story.
+    private var runs: Runs { item.isPrompt ? promptHeaderRuns : storyRuns }
 
     /// The prompt on a borderless panel in the section's dark colour, as the
     /// prompt card sits on it. A header strip runs across its top: "Prompt",
@@ -1039,8 +1100,14 @@ struct ItemRow: View {
         .accessibilityLabel(copied ? "Copied" : "Copy prompt")
     }
 
+    @ViewBuilder private var shortcutBadge: some View {
+        if let shortcut {
+            ShortcutBadge(hints: model.shortcutHints, number: shortcut)
+        }
+    }
+
     private static let panelInset: CGFloat = 14
-    private static let iconTarget: CGFloat = 30
+    fileprivate static let iconTarget: CGFloat = 30
 
     /// The prompt's summary, semibold and tracked like a story's headline, then
     /// "@handle ↗" and the links.
@@ -1076,6 +1143,99 @@ struct ItemRow: View {
                 .replacingOccurrences(of: "-", with: "-\u{2060}")
             runs.add(label, size: sizes.source, link: extra.url)
         }
+    }
+}
+
+/// "⌘1" over a List item's dot while ⌘ is held: the key that opens it. Drawn
+/// in the margin, so the text doesn't move. A view of its own, and the only one
+/// watching `ListShortcutHints`, so ⌘ redraws nine badges and no row.
+private struct ShortcutBadge: View {
+    @ObservedObject var hints: ListShortcutHints
+    let number: Int
+
+    var body: some View {
+        if hints.shown {
+            Text("⌘\(number)")
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(Theme.gist)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 24, minHeight: 17)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.segmentOn))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border))
+                .fixedSize()
+                // Its right edge just past the dot's, short of the text
+                .offset(x: 3)
+                .transition(.opacity)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The post's Copy icon: shown while the pointer is on the item (or it has
+/// just copied), muted like the @handle. It turns into a green tick for 2
+/// seconds; a click on it copies rather than opening the post.
+/// A view of its own, and the only one watching the hover (`ListHover`), so
+/// the pointer crossing rows redraws two icons and no row.
+private struct PostCopyIcon: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var hover: ListHover
+    let item: Feed.Item
+    let sizes: ItemSizes
+
+    var body: some View {
+        let copied = model.isCopied(item, .post)
+        let shown = copied || hover.item == item.title
+        return Button { model.copyPost(item) } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .copySwap(copied)
+                .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
+                .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
+                .frame(width: ItemRow.iconTarget, height: ItemRow.iconTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown)
+        .help(copied ? "Copied" : "Copy, or drag it out")
+        .accessibilityHidden(true)
+    }
+}
+
+/// A List item's paragraph with room for its Copy icon, and where that room
+/// is, worked out once per item, sizes and width: a row's body runs on every
+/// change to the model, and building the runs and laying them out with Core
+/// Text each time cost more than the rest of the row.
+struct SlottedRuns {
+    /// The paragraph a `Text` draws, ending in the clear "M".
+    let text: AttributedString
+    /// The paragraph without the room, as VoiceOver reads it.
+    let label: AttributedString
+    /// The middle of the room for the icon, from the text's left edge. Nil if
+    /// Core Text can't find it.
+    let slotMidX: CGFloat?
+
+    private struct Key: Hashable {
+        let item: Feed.Item
+        let sizes: ItemSizes
+        let width: CGFloat
+    }
+
+    @MainActor private static var cache: [Key: SlottedRuns] = [:]
+
+    @MainActor
+    static func cached(item: Feed.Item, sizes: ItemSizes, width: CGFloat, runs: () -> Runs) -> SlottedRuns {
+        let key = Key(item: item, sizes: sizes, width: width)
+        if let hit = cache[key] { return hit }
+        // The week's items at a few text sizes; start over rather than grow, as `WrapWidths` does.
+        if cache.count > 600 { cache.removeAll() }
+        let runs = runs()
+        let slotted = runs.withCopySlot(size: sizes.source)
+        let place = slotted.measure.place(ofCharacterAt: slotted.slot, width: width)
+        let value = SlottedRuns(text: slotted.text, label: runs.text, slotMidX: place.map { ($0.minX + $0.maxX) / 2 })
+        cache[key] = value
+        return value
     }
 }
 
@@ -1140,6 +1300,16 @@ struct ListItemFramesKey: PreferenceKey {
     }
 }
 
+/// Where each section's label starts, by its heading, in the List's own
+/// coordinates (`ListItemFramesKey.space`): where ↑ and ↓ stop for a section's
+/// first item, so its label comes with it.
+struct ListLabelTopsKey: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
 /// Right-click on an item: open it, copy it whole, (a prompt) copy just the
 /// prompt, copy its link, or share it. The app's own menu follows.
 struct ItemMenu: View {
@@ -1162,14 +1332,28 @@ struct ItemMenu: View {
 /// Safari's and Finder's right-click menus. It shares what Copy copies, as one
 /// text with the link at its end, like the blog's Share on a phone. SwiftUI's
 /// ShareLink shows as a plain item in a menu, with no submenu, so the services
-/// are listed here. They're looked up only when the menu opens.
+/// are listed here.
 struct ShareMenu: View {
     let text: String
 
+    /// Looked up once per launch: asking the system blocks the main thread for
+    /// tens of milliseconds, and SwiftUI builds this submenu with the
+    /// right-click menu around it, so the first right-click on each story or
+    /// card opened late. They're the same for any text. A share extension
+    /// installed later shows after a relaunch.
+    private static var cachedServices: [NSSharingService]?
+
+    private static func services(for text: String) -> [NSSharingService] {
+        if let cachedServices { return cachedServices }
+        let services = (SharingServicesLookupImpl.self as SharingServicesLookup.Type).services(for: text)
+        DebugHooks.log("share menu: \(services.map(\.title).joined(separator: " | "))")
+        cachedServices = services
+        return services
+    }
+
     var body: some View {
         Menu("Share") {
-            let services = NSSharingService.sharingServices(forItems: [text])
-            let _ = DebugHooks.log("share menu: \(services.map(\.title).joined(separator: " | "))")
+            let services = Self.services(for: text)
             ForEach(Array(services.enumerated()), id: \.offset) { _, service in
                 Button {
                     service.perform(withItems: [text])
@@ -1181,8 +1365,25 @@ struct ShareMenu: View {
     }
 }
 
+/// `NSSharingService.sharingServices(forItems:)` is deprecated in macOS 13 in
+/// favour of `NSSharingServicePicker.standardShareMenuItem`, which opens a
+/// popover rather than a submenu and can't be placed in SwiftUI `.contextMenu`.
+/// There is no non-deprecated API that enumerates sharing services for a
+/// submenu, so the call is isolated behind a protocol witness to keep builds
+/// warning-free while preserving the Share submenu.
+private protocol SharingServicesLookup {
+    @MainActor static func services(for text: String) -> [NSSharingService]
+}
+
+private enum SharingServicesLookupImpl: SharingServicesLookup {
+    @available(macOS, deprecated: 13.0)
+    @MainActor static func services(for text: String) -> [NSSharingService] {
+        NSSharingService.sharingServices(forItems: [text])
+    }
+}
+
 /// The sizes an item is set at.
-struct ItemSizes {
+struct ItemSizes: Hashable {
     /// Headline and gist, and the extra space between their lines
     let text: CGFloat
     let lineSpacing: CGFloat
@@ -1343,8 +1544,11 @@ enum WrapWidths {
 
     private static func cached(_ key: String, _ width: () -> Double) -> CGFloat {
         if let hit = cache[key] { return hit }
-        // A few days of cards at most; start over rather than grow.
-        if cache.count > 200 { cache.removeAll() }
+        // Room for the week: a card asks for up to 20 widths and line counts
+        // (a headline and a gist at each size it may step down to), and at 200
+        // a second day wiped the first, so paging back worked them all out
+        // again. Under 1 MB full; past that, start over rather than grow.
+        if cache.count > 3000 { cache.removeAll() }
         let value = CGFloat(width())
         cache[key] = value
         return value

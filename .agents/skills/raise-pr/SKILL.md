@@ -15,7 +15,7 @@ description: Checklist for opening, updating and finishing a SkySlip pull reques
 - Open it against `dev`: `gh pr create --base dev`. Never against `main`, unless I ask.
 - When it changes what the app looks like, include before and after screenshots (render both with `--snapshot`).
 - Put `[minor]` or `[major]` in the title for a bigger version bump; the release reads every commit since the last tag.
-- Never push to a branch whose PR is merged or closed; commits pushed there never reach `dev`. The hook in `.claude/hooks/` blocks it. Branch from the latest `dev`, cherry-pick, and open a new PR.
+- Never push to a branch whose PR is merged or closed; commits pushed there never reach `dev`. The `.githooks/pre-push` git hook blocks it (enable once per clone with `git config core.hooksPath .githooks`). Branch from the latest `dev`, cherry-pick, and open a new PR.
 
 ## What's New
 
@@ -29,4 +29,4 @@ When the PR adds something people will notice and can try, add its line under `#
 ## After it merges
 
 - Check `gh pr view` before deleting a branch or worktree; `git branch --merged` can be wrong.
-- Quit the app copies you started (`pkill -x Daily`), and remove the worktree once `gh pr view` says merged.
+- Quit your debug copy (relaunching `/Applications/SkySlip.app` if installed, unless I asked to keep yours running), and remove the worktree once `gh pr view` says merged.
