@@ -120,6 +120,13 @@ struct NotchMenu: View {
         NaturalArrowKeysToggle(model: model)
         TextSizePicker(model: model)
         Divider()
+        // ⌘F, shown here so it can be found: the menu's own copy of the key
+        // only works while the menu is open.
+        if model.feed != nil {
+            Button("Search the Week…") { model.startSearch() }
+                .keyboardShortcut("f")
+            Divider()
+        }
         Button("About \(Product.name)") { model.showAbout() }
         if model.whatsNewSheet != nil {
             Button("What’s New in \(Product.name)…") { model.showWhatsNew() }
@@ -472,6 +479,15 @@ struct DailyList: View {
     @Environment(\.snapshotListEnd) private var snapshotListEnd
 
     var body: some View {
+        VStack(spacing: 0) {
+            if model.isSearching {
+                SearchBar(model: model)
+            }
+            scrolled
+        }
+    }
+
+    @ViewBuilder private var scrolled: some View {
         if isSnapshot {
             if snapshotListEnd {
                 // The panel's height, with the List's end at the bottom of it
@@ -498,14 +514,24 @@ struct DailyList: View {
         var day: Feed.Day
         var waiting: WaitingStatus?
         var textSize: TextSize
+        var search: [WeekSearch.Result]?
+        var query: String
     }
 
     private var contentKey: ContentKey {
-        ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize)
+        let results = model.searchResults
+        return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
+                          search: results, query: results == nil ? "" : model.searchQuery)
     }
 
     private var content: some View {
-        list
+        Group {
+            if let results = model.searchResults {
+                WeekSearchList(model: model, results: results, query: model.searchQuery)
+            } else {
+                list
+            }
+        }
             .coordinateSpace(name: ListItemFramesKey.space)
             .onPreferenceChange(ListItemFramesKey.self) { frames in
                 MainActor.assumeIsolated { model.listItemFrames = frames }
@@ -751,9 +777,18 @@ struct ItemRow: View {
     var sizes: ItemSizes = .list
     /// Its ⌘1–⌘9 shortcut in List, shown over its dot while ⌘ is held.
     var shortcut: Int? = nil
+    /// A search result's day, "Sat 28 Nov", small over its text.
+    var date: String? = nil
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 5) {
+            if let date {
+                Text(date)
+                    .font(Theme.body(sizes.source - 2, .medium))
+                    .foregroundStyle(Theme.muted)
+                    // Over the text, past the dot
+                    .padding(.leading, 16)
+            }
             if item.isPrompt {
                 promptBlock
             } else {
@@ -788,7 +823,7 @@ struct ItemRow: View {
     private var dragOut: some Gesture {
         DragGesture(minimumDistance: DragIntent.slop)
             .onChanged { _ in
-                guard model.draggedItem == nil, let card = model.cards.first(where: { $0.item == item }) else { return }
+                guard model.draggedItem == nil, let card = model.card(for: item) else { return }
                 model.beginDragOut(card, from: "list")
             }
     }
@@ -2314,7 +2349,7 @@ extension View {
             DragGesture(minimumDistance: DragIntent.slop)
                 .onChanged { _ in
                     guard model.draggedItem == nil || model.draggedItem == item,
-                          let card = model.cards.first(where: { $0.item == item }) else { return }
+                          let card = model.card(for: item) else { return }
                     model.beginDragOut(card, text: text, from: view)
                 }
         )

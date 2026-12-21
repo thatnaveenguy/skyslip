@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Search the week.** Press ⌘F in the open day to find any story from the last seven days. Esc clears it. <!-- icon: magnifyingglass -->
+
 ## 1.0.8
 
 - **Open a card with Return.** In Cards, Return opens the card in front, as a click does. <!-- icon: return -->
