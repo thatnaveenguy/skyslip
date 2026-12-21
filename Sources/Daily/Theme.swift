@@ -44,6 +44,13 @@ private struct SnapshotKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// True while a card is drawn as the picture a drag out carries
+/// (`PosterPicture`): the card as it looks at rest, without its Copy icon, a
+/// sheet over it or the fade it has while being dragged.
+private struct PictureKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 /// A snapshot of the List's end instead of its start, where the prompts are.
 private struct SnapshotListEndKey: EnvironmentKey {
     static let defaultValue = false
@@ -53,6 +60,11 @@ extension EnvironmentValues {
     var isSnapshot: Bool {
         get { self[SnapshotKey.self] }
         set { self[SnapshotKey.self] = newValue }
+    }
+
+    var isPicture: Bool {
+        get { self[PictureKey.self] }
+        set { self[PictureKey.self] = newValue }
     }
 
     var snapshotListEnd: Bool {

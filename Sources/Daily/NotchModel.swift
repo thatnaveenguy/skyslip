@@ -739,7 +739,7 @@ final class NotchModel: ObservableObject {
         }
         guard mode == .expanded, dragOut == nil else { return false }
         let text = text ?? card.item.copyText
-        guard let source = DragOut.begin(card, text: text,
+        guard let source = DragOut.begin(card, text: text, model: self,
                                          moved: { [weak self] point in self?.dragOutMoved(point) },
                                          ended: { [weak self] operation in self?.endDragOut(operation) }) else { return false }
         dragOut = source

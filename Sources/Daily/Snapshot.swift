@@ -198,6 +198,14 @@ enum Snapshot {
             .environment(\.isSnapshot, true)
             guard write(view, name: name, to: out) else { return 1 }
         }
+        // The picture a drag out carries, as the drop receives it: the story's
+        // and the prompt's, dragged while faded and with a sheet open, which
+        // the picture leaves out.
+        for (name, index) in [("6d-drag-picture-story", story), ("6e-drag-picture-prompt", last)] {
+            let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .cards, cardIndex: index, unread: false, sheetOpen: true, draggedCard: index)
+            guard let data = PosterPicture.png(for: model.cards[index], model: model),
+                  (try? data.write(to: out.appendingPathComponent("\(name).png"))) != nil else { return 1 }
+        }
         return 0
     }
 

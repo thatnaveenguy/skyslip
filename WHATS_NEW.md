@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Drag a card in as a picture.** Drag a story into Slack or Mail and it lands as a picture of its card. Copy still copies text. <!-- icon: photo.on.rectangle -->
+
 ## 1.0.8
 
 - **Open a card with Return.** In Cards, Return opens the card in front, as a click does. <!-- icon: return -->
