@@ -216,6 +216,18 @@ final class NotchController {
                 self.passClicksOutsideShape(at: NSEvent.mouseLocation)
             }
             .store(in: &cancellables)
+        // The peek is as tall as its top story, which can change with the peek
+        // still up: today's edition arrives over yesterday's, or List Text Size
+        // changes. The mode stays `.peek`, so `apply` doesn't run, and a panel
+        // left at the old height clipped a taller story, top and bottom.
+        Publishers.CombineLatest(model.$state.map { $0.feed?.latest }.removeDuplicates(), model.$textSize.removeDuplicates())
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.model.mode == .peek else { return }
+                self.fit(NotchLayout.panelSize(for: .peek, model: self.model)) { [weak self] in self?.model.mode == .peek }
+            }
+            .store(in: &cancellables)
         // In Cards, the open panel is wider than the shape: what's under the
         // pointer may have changed. And the window's shadow, which only Menu Bar
         // mode has, is worked out from what it draws only when the window resizes
