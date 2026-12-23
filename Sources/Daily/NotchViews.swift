@@ -1547,6 +1547,7 @@ struct Poster: View {
     @ObservedObject var model: NotchModel
     let card: Card
     @Environment(\.isSnapshot) private var isSnapshot
+    @Environment(\.isPicture) private var isPicture
     private enum DragState: Equatable {
         case idle
         /// Pressed down, still within the 6pt click slop.
@@ -1603,7 +1604,7 @@ struct Poster: View {
             .padding(.vertical, 18)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
 
-            if model.isSheetOpen {
+            if model.isSheetOpen && !isPicture {
                 Group {
                     if layout == .prompt { promptSheet(ink: ink) } else { storySheet(ink: ink) }
                 }
@@ -1639,7 +1640,7 @@ struct Poster: View {
         .scaleEffect(drag.isPressing ? 0.98 : 1)
         .animation(.press, value: drag.isPressing)
         .offset(y: drag.offset)
-        .opacity(model.draggedItem == card.item ? DragOutLook.sourceOpacity : 1)
+        .opacity(model.draggedItem == card.item && !isPicture ? DragOutLook.sourceOpacity : 1)
         .animation(.easeOut(duration: 0.15), value: model.draggedItem == card.item)
         // With the sheet up, only its own buttons and scrolling take input: no
         // click through to the post, no dragging the card from under it.
@@ -2139,6 +2140,8 @@ struct Poster: View {
         .padding(.vertical, -7)
         .padding(.trailing, -7)
         .help(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
+        // Kept in place, so the picture lays out as the card does.
+        .opacity(isPicture ? 0 : 1)
         .accessibilityLabel(copied ? "Copied" : "Copy")
         .accessibilityActions {
             if isPrompt { Button("Copy prompt") { model.copyPrompt(card.item) } }
