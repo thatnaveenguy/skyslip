@@ -9,6 +9,7 @@ public enum DayFormat {
         let weekday: DateFormatter
         let weekdayShort: DateFormatter
         let dayMonth: DateFormatter
+        let dayMonthShort: DateFormatter
 
         init() {
             let utc = TimeZone(identifier: "UTC")
@@ -29,6 +30,7 @@ public enum DayFormat {
             weekday = make("EEEE")
             weekdayShort = make("EEE")
             dayMonth = make("d MMMM")
+            dayMonthShort = make("d MMM")
         }
     }
 
@@ -49,4 +51,6 @@ public enum DayFormat {
     public static func weekdayShort(_ day: String) -> String { format(day, \.weekdayShort) }
     /// "29 November"
     public static func dayMonth(_ day: String) -> String { format(day, \.dayMonth) }
+    /// "Sat 28 Nov": a search result's day, small on its row.
+    public static func short(_ day: String) -> String { "\(weekdayShort(day)) \(format(day, \.dayMonthShort))" }
 }

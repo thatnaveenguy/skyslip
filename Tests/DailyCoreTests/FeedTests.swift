@@ -121,6 +121,7 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(DayFormat.weekday("2026-11-29"), "Sunday")
         XCTAssertEqual(DayFormat.weekdayShort("2026-11-28"), "Sat")
         XCTAssertEqual(DayFormat.dayMonth("2026-11-29"), "29 November")
+        XCTAssertEqual(DayFormat.short("2026-11-28"), "Sat 28 Nov")
         XCTAssertEqual(DayFormat.weekday("not-a-date"), "not-a-date")
     }
 

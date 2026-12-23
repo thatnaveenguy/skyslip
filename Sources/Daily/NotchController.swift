@@ -919,12 +919,14 @@ final class NotchController {
     /// and scrolling stays in the sheet. The arrow keys still move on, closing it.
     /// In List, ⌘1 to ⌘9 open the day's first nine items, and holding ⌘ alone
     /// shows each one's number (`ListShortcut`).
-    /// In Cards, Return (or the keypad's Enter) opens the card in front, as a
+    /// In Cards, Space opens the card in front, as a
     /// click on it does, and on the blog.
     /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
     /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
-    /// Other keys do nothing, quietly: nothing in the panel takes typing, so
-    /// passing them on would only make macOS beep. Other ⌘ shortcuts still go through.
+    /// ⌘F searches the week, from List or Cards (`consumeWhileSearching`).
+    /// Other keys do nothing, quietly: outside the search nothing in the panel
+    /// takes typing, so passing them on would only make macOS beep. Other ⌘
+    /// shortcuts still go through.
     /// Returns true if the event was consumed and should not be forwarded to the panel.
     private func consume(_ event: NSEvent) -> Bool {
         guard model.mode == .expanded, event.window === panel || event.window == nil else { return false }
@@ -938,6 +940,16 @@ final class NotchController {
         if event.type == .keyDown {
             // Any key, ⌘C or ⌘+ among them, puts the badges away.
             hideShortcutHints()
+            // ⌘F: the search field, from List or Cards, over What's New too
+            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+               event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == 3 {
+                model.startSearch()
+                return true
+            }
+            if model.isSearching, model.whatsNew == nil, model.viewMode == .list,
+               let consumed = consumeWhileSearching(event) {
+                return consumed
+            }
             if event.modifierFlags.contains(.command) {
                 let commandAlone = event.modifierFlags.intersection([.shift, .option, .control]).isEmpty
                 // ⌘C: the List item under the pointer, or the card in front
@@ -965,9 +977,9 @@ final class NotchController {
                 model.showToday()
                 return true
             }
-            // Return or the keypad's Enter, in Cards: the card in front. Held, it
+            // Space, in Cards: the card in front. Held, it
             // opens it once (the panel closes as it opens).
-            if event.keyCode == 36 || event.keyCode == 76 {
+            if event.keyCode == 49 {
                 if !event.isARepeat { model.openCardForKeyboard() }
                 return true
             }
@@ -998,8 +1010,9 @@ final class NotchController {
             return false
         }
         guard model.viewMode == .cards else {
-            // List scrolls itself up and down; a sideways swipe changes the day.
-            if case .day(let day) = scrollPager.handle(phase: phase, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, time: time) {
+            // List scrolls itself up and down; a sideways swipe changes the
+            // day, except over search results, which are from every day.
+            if !model.isSearching, case .day(let day) = scrollPager.handle(phase: phase, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, time: time) {
                 moveDay(day)
             }
             return false
@@ -1017,6 +1030,53 @@ final class NotchController {
         case nil: break
         }
         return true
+    }
+
+    /// A key while the search field is open. Typing goes to the field: letters
+    /// (T too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
+    /// text selected in it, which with no Edit menu in the menu bar would
+    /// otherwise do nothing. The day's keys work on the results: Esc closes the
+    /// search (the next Esc closes the day), Return opens the result at the
+    /// top, ↑ and ↓ step through them. Nil for keys that carry on as in List
+    /// (↑, ↓, ⌘C, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
+    /// (Japanese, Chinese…), every key is its own.
+    private func consumeWhileSearching(_ event: NSEvent) -> Bool? {
+        let editor = model.searchField?.currentEditor() as? NSTextView
+        if editor?.hasMarkedText() == true { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if flags.contains(.command) {
+            guard let editor, flags.isDisjoint(with: [.option, .control]) else { return nil }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": editor.selectAll(nil)
+            case "x": editor.cut(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "z": if flags.contains(.shift) { editor.undoManager?.redo() } else { editor.undoManager?.undo() }
+            case "c" where editor.selectedRange().length > 0: editor.copy(nil)
+            default: return nil
+            }
+            return true
+        }
+        switch event.keyCode {
+        case 53: // Esc
+            model.endSearch()
+            return true
+        case 36, 76: // Return, Enter
+            if !event.isARepeat { model.openSearchResultForKeyboard() }
+            return true
+        case 125, 126: // ↓, ↑
+            return flags.isEmpty ? nil : false
+        case 48: // Tab: nowhere else to go
+            return true
+        default:
+            // Typing, with the caret back in the field if a click took it away
+            if editor == nil, let field = model.searchField, let window = field.window {
+                window.makeFirstResponder(field)
+                if let editor = field.currentEditor() {
+                    editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+                }
+            }
+            return false
+        }
     }
 
     /// ⌘ pressed or released, or another modifier with it. Held alone in List

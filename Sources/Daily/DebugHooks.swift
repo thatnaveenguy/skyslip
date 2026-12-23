@@ -10,7 +10,7 @@ import DailyCore
 ///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/shots"
 ///   scripts/debug.sh expand | cards | list | next | prev | older | newer | today | collapse | hover | hide | capture | refresh
 ///   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time and re-evaluate the 9:00 AM release gate)
-///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:return | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
+///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:return | key:space | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
 ///   scripts/debug.sh cmd:down | cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
 ///   scripts/debug.sh text:large | text:medium | text:small   (the menu's List Text Size)
 ///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
@@ -185,6 +185,11 @@ final class DebugHooks {
             model.setLastSeenWhatsNew(version == "none" ? nil : version)
         case "check-updates": checkForUpdatesAndCapture()
         case "windows": captureOtherWindows()
+        case "focus":
+            // Who has the keyboard: the app in front should stay in front, the
+            // panel only key, and while searching, the field first responder.
+            let editor = model.searchField?.currentEditor()
+            Self.log("focus front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none") active=\(NSApp.isActive) panelKey=\(panel.isKeyWindow) searching=\(model.isSearching) query=\"\(model.searchQuery)\" section=\(model.searchSection ?? "all") fieldEditing=\(editor != nil && panel.firstResponder === editor) view=\(model.viewMode)")
         case "quit": NSApp.terminate(nil)
         case "bug-url": Self.log("bug-url \(AboutAndFeedback.bugReportURL(hasNotch: model.geometry.hasNotch)?.absoluteString ?? "none")")
         case let key where key.hasPrefix("key:"): press(String(key.dropFirst(4)))
@@ -201,8 +206,8 @@ final class DebugHooks {
 
     private static let keyCodes: [String: (UInt16, String)] = [
         "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
-        "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"), "return": (36, "\r"),
-        "cmd-plus": (24, "="), "cmd-minus": (27, "-"),
+        "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"), "return": (36, "\r"), "space": (49, " "),
+        "cmd-plus": (24, "="), "cmd-minus": (27, "-"), "cmd-f": (3, "f"),
         "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
         "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
     ]
@@ -374,8 +379,8 @@ final class DebugHooks {
                             self?.capture("menu", window: number)
                         }
                         if let choose, let panel = self?.panel, let menu = self?.openMenu,
-                           let index = menu.items.firstIndex(where: { $0.title == choose }) {
-                            // ↓ to the item, then Return chooses it.
+                           let index = menu.items.filter({ !$0.isSeparatorItem }).firstIndex(where: { $0.title == choose }) {
+                            // ↓ to the item (it skips separators), then Return chooses it.
                             Self.log("menu choose \(choose)")
                             let keys = Array(repeating: (UInt16(125), "\u{F701}"), count: index + 1) + [(UInt16(36), "\r")]
                             for (index, (code, characters)) in keys.enumerated() {
