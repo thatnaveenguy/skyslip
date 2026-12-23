@@ -10,7 +10,6 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 - **Search the week.** Press ⌘F in the open day to find any story from the last seven days, or pick a section to see all of it. <!-- icon: magnifyingglass -->
 - **Open a card with Space.** In Cards, Space opens the card in front, instead of Return. <!-- icon: space -->
-- **Drag a card in as a picture.** Drag a story into Slack or Mail and it lands as a picture of its card. Copy still copies text. <!-- icon: photo.on.rectangle -->
 
 ## 1.0.8
 
