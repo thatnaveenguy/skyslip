@@ -59,4 +59,49 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertEqual(result.card, feed.days[1].cards[result.card.id])
         XCTAssertEqual(result.card.section.heading, "Top story")
     }
+
+    func testASectionAloneShowsAllOfItFromEveryDay() throws {
+        let feed = try feed()
+        for section in WeekSearch.sections(in: feed) {
+            let results = try XCTUnwrap(WeekSearch.results(in: feed, for: "", section: section.heading))
+            XCTAssertEqual(results.count, section.count)
+            XCTAssertTrue(results.allSatisfy { $0.card.section.heading == section.heading })
+        }
+        let prompts = try XCTUnwrap(WeekSearch.results(in: feed, for: " ", section: "Prompts of the day"))
+        XCTAssertFalse(prompts.isEmpty)
+        XCTAssertTrue(prompts.allSatisfy(\.card.item.isPrompt))
+    }
+
+    func testWordsSearchWithinTheSection() throws {
+        let feed = try feed()
+        let everywhere = try XCTUnwrap(WeekSearch.results(in: feed, for: "opus"))
+        for section in WeekSearch.sections(in: feed) {
+            let inSection = try XCTUnwrap(WeekSearch.results(in: feed, for: "opus", section: section.heading))
+            XCTAssertEqual(inSection, everywhere.filter { $0.card.section.heading == section.heading })
+        }
+        XCTAssertEqual(WeekSearch.results(in: feed, for: "", section: "No such section"), [])
+    }
+
+    func testSectionsAreListedOnceInPageOrderWithEveryItemCounted() throws {
+        var feed = try feed()
+        let sections = WeekSearch.sections(in: feed)
+        XCTAssertEqual(Set(sections.map(\.heading)).count, sections.count)
+        XCTAssertEqual(sections.reduce(0) { $0 + $1.count }, feed.days.reduce(0) { $0 + $1.count })
+
+        // No single day has every section, and the newest is missing a middle one
+        func day(_ headings: [String]) -> Feed.Day {
+            var day = feed.days[0]
+            day.sections = headings.map { var section = day.sections[0]; section.heading = $0; return section }
+            return day
+        }
+        feed.days = [day(["Top story", "Product launches", "Prompts of the day"]),
+                     day(["Top story", "Builders", "Product launches", "Business"]),
+                     day(["Builders", "Model launches", "Product launches"]),
+                     day(["Business", "Prompts of the day"])]
+        XCTAssertEqual(WeekSearch.sections(in: feed).map(\.name),
+                       ["Top story", "Builders", "Model launches", "Product launches", "Business", "Prompts"])
+        // Days that disagree on the order still list each section once
+        feed.days = [day(["Builders", "Business"]), day(["Business", "Builders"])]
+        XCTAssertEqual(WeekSearch.sections(in: feed).map(\.heading), ["Builders", "Business"])
+    }
 }

@@ -4,7 +4,7 @@
 #   scripts/debug.sh swap-arrows   (the menu's "Natural arrow keys" toggle, which swaps ↑ and ↓ in Cards and List)
 #   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time, for the 9:00 AM release gate)
 #   scripts/debug.sh text:large|text:medium|text:small   (the menu's List Text Size)
-#   scripts/debug.sh key:up|key:down|key:left|key:right|key:t|key:esc|key:cmd-plus|key:cmd-minus|key:cmd-f|key:cmd-1 … key:cmd-9
+#   scripts/debug.sh key:up|key:down|key:left|key:right|key:t|key:esc|key:return|key:space|key:cmd-plus|key:cmd-minus|key:cmd-f|key:cmd-1 … key:cmd-9
 #   scripts/debug.sh focus   (logs the app in front, whether the panel is key, and whether the search field has the caret)
 #   scripts/debug.sh cmd:down|cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
 #   scripts/debug.sh key-hold:up[,<repeats>]   (a held key: one press, then its repeats, 30 a second)

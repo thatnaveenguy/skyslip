@@ -20,18 +20,55 @@ public enum WeekSearch {
     /// order within a day. Each word of the query has to be found somewhere in
     /// the item's headline (a prompt's text), its gist or its @handle,
     /// ignoring case and accents, as Finder's search does
-    /// (`localizedStandardContains`). Nil for a query with no words, when the
-    /// day shows as it is.
-    public static func results(in feed: Feed, for query: String) -> [Result]? {
+    /// (`localizedStandardContains`). With a `section` (its heading), only that
+    /// section's items, all of them until something is typed. Nil for a query
+    /// with no words and no section, when the day shows as it is.
+    public static func results(in feed: Feed, for query: String, section: String? = nil) -> [Result]? {
         let words = terms(query)
-        guard !words.isEmpty else { return nil }
+        guard !words.isEmpty || section != nil else { return nil }
         var results: [Result] = []
         for day in feed.days {
-            for card in day.cards where matches(card.item, words) {
+            for card in day.cards where (section == nil || card.section.heading == section) && matches(card.item, words) {
                 results.append(Result(date: day.date, card: card))
             }
         }
         return results
+    }
+
+    /// A section to narrow the search to, as its menu lists it.
+    public struct SectionChoice: Equatable, Sendable, Identifiable {
+        public let heading: String
+        /// The section's colour, as its bullets have it.
+        public let mark: String
+        /// How many items it has this week.
+        public let count: Int
+        public var id: String { heading }
+        public var name: String { WeekSearch.name(ofSection: heading) }
+    }
+
+    /// Every section of the week, in page order. A day only has the sections it
+    /// has news for, so the order is worked out from all the days together: a
+    /// section comes next once no day has another one still to come before it.
+    public static func sections(in feed: Feed) -> [SectionChoice] {
+        var days = feed.days.map { $0.sections.map(\.heading) }.filter { !$0.isEmpty }
+        var headings: [String] = []
+        while let first = days.first?.first {
+            let next = days.lazy.map { $0[0] }.first { heading in !days.contains { $0.dropFirst().contains(heading) } } ?? first
+            headings.append(next)
+            days = days.map { $0.filter { $0 != next } }.filter { !$0.isEmpty }
+        }
+        let all = feed.days.flatMap(\.sections)
+        return headings.map { heading in
+            let same = all.filter { $0.heading == heading }
+            return SectionChoice(heading: heading, mark: same[0].mark, count: same.reduce(0) { $0 + $1.items.count })
+        }
+    }
+
+    /// A section's name where it stands for the whole week: "Prompts of the
+    /// day" is "Prompts".
+    public static func name(ofSection heading: String) -> String {
+        let daily = " of the day"
+        return heading.hasSuffix(daily) ? String(heading.dropLast(daily.count)) : heading
     }
 
     /// The query's words. A leading "@" stays: it only matches a handle.

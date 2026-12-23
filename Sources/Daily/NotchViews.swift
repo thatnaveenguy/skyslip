@@ -516,12 +516,13 @@ struct DailyList: View {
         var textSize: TextSize
         var search: [WeekSearch.Result]?
         var query: String
+        var section: String?
     }
 
     private var contentKey: ContentKey {
         let results = model.searchResults
         return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
-                          search: results, query: results == nil ? "" : model.searchQuery)
+                          search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection)
     }
 
     private var content: some View {

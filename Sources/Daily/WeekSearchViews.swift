@@ -2,8 +2,8 @@ import AppKit
 import DailyCore
 import SwiftUI
 
-/// ⌘F's field, over List: a magnifying glass, what's typed, and a reminder
-/// that Esc puts it away. Drawn like the List | Cards switch.
+/// ⌘F's field, over List: a magnifying glass, what's typed, the section it's
+/// searching, and a reminder that Esc puts it away. Drawn like the List | Cards switch.
 struct SearchBar: View {
     @ObservedObject var model: NotchModel
     @Environment(\.isSnapshot) private var isSnapshot
@@ -26,6 +26,7 @@ struct SearchBar: View {
                 SearchField(model: model)
                     .frame(maxWidth: .infinity)
             }
+            SearchSectionButton(model: model)
             Text("esc")
                 .font(Theme.body(11, .medium))
                 .foregroundStyle(Theme.muted)
@@ -42,6 +43,100 @@ struct SearchBar: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border))
         .padding(.horizontal, 24)
         .padding(.bottom, 14)
+    }
+}
+
+/// "All sections ⌄" at the field's end: a menu of the week's sections, to see
+/// only one. With one chosen it's named here, with its dot, as its bullets are.
+struct SearchSectionButton: View {
+    @ObservedObject var model: NotchModel
+    @State private var isHovered = false
+    @State private var frame = CGRect.zero
+
+    var body: some View {
+        let section = model.searchSection
+        Button { SearchSectionMenu.show(model: model, under: frame) } label: {
+            HStack(spacing: 6) {
+                if let section, let mark = model.searchSectionMark {
+                    Circle().fill(Theme.dark(mark)).frame(width: 6, height: 6)
+                    Text(WeekSearch.name(ofSection: section))
+                } else {
+                    Text("All sections")
+                }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .font(Theme.body(12))
+            .foregroundStyle(section == nil ? Theme.muted : Theme.headline)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 6)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(isHovered ? Theme.segmentOn : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { frame = proxy.frame(in: .global) }
+                    .onChange(of: proxy.frame(in: .global)) { _, new in frame = new }
+            }
+        }
+        .help("Show only one section")
+        .accessibilityLabel("Section")
+        .accessibilityValue(section.map(WeekSearch.name(ofSection:)) ?? "All sections")
+    }
+}
+
+/// The menu "All sections ⌄" opens: every section of the week with its dot and
+/// how many items it has, the chosen one ticked. An `NSMenu`, as "+N more" on a
+/// card is (`LinksMenu`), built when it opens.
+@MainActor
+enum SearchSectionMenu {
+    static func show(model: NotchModel, under button: CGRect) {
+        guard let feed = model.feed, let view = model.searchField?.window?.contentView else { return }
+        let menu = NSMenu()
+        // Dark on any Mac, as the panel it opens over is.
+        menu.appearance = NSAppearance(named: .darkAqua)
+        Target.shared.model = model
+        let sections = WeekSearch.sections(in: feed)
+        func add(_ title: String, heading: String?, mark: String?, count: Int) {
+            let item = NSMenuItem(title: title, action: #selector(Target.choose(_:)), keyEquivalent: "")
+            item.target = Target.shared
+            item.representedObject = heading
+            item.state = heading == model.searchSection ? .on : .off
+            item.badge = NSMenuItemBadge(string: "\(count)")
+            item.image = mark.map(dot)
+            menu.addItem(item)
+        }
+        add("All sections", heading: nil, mark: nil, count: sections.reduce(0) { $0 + $1.count })
+        menu.addItem(.separator())
+        for section in sections { add(section.name, heading: section.heading, mark: section.mark, count: section.count) }
+        DebugHooks.log("sectionMenu open count=\(sections.count)")
+        // Under the field, its right edge in line with the button's. SwiftUI
+        // counts down from the top.
+        let y = button.maxY + 9
+        menu.popUp(positioning: nil, at: NSPoint(x: button.maxX - menu.size.width, y: view.isFlipped ? y : view.bounds.height - y), in: view)
+    }
+
+    private static func dot(_ hex: String) -> NSImage {
+        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor(Color(hex: hex)).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    @MainActor final class Target: NSObject {
+        static let shared = Target()
+        weak var model: NotchModel?
+
+        @objc func choose(_ sender: NSMenuItem) {
+            model?.setSearchSection(sender.representedObject as? String)
+        }
     }
 }
 
@@ -128,7 +223,7 @@ struct WeekSearchList: View {
                 .foregroundStyle(Theme.muted)
                 .padding(.bottom, 14)
             if results.isEmpty {
-                Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”. Search looks in headlines, gists and @handles.")
+                Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”\(model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
                     .font(Theme.body(text.points(14)))
                     .foregroundStyle(Theme.gist)
                     .fixedSize(horizontal: false, vertical: true)

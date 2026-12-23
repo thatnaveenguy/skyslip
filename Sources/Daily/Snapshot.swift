@@ -128,9 +128,11 @@ enum Snapshot {
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
         let shortcuts = [(("3a10-list-shortcuts", NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
         // ⌘F: the field just opened over the day, results from the whole week
-        // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found
+        // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
+        // then only Prompts, and nothing found in them
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
-                        ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar)].map {
+                        ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar),
+                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch)].map {
             (($0.0, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
         }
         let all = unsized + limits + shortcuts + searches
@@ -149,15 +151,16 @@ enum Snapshot {
                 ? (listEnd ? feed.latest.cards.last { $0.item.isPrompt } : feed.latest.topStory)?.item.title : nil
             let limit: TextSize.Limit? = baseName.hasSuffix("-text-smallest") ? .smallest : baseName.hasSuffix("-text-largest") ? .largest : nil
             let search: String? = switch baseName {
-            case "3h-list-search-open": ""
+            case "3h-list-search-open", "3h7-list-search-section": ""
             case "3h2-list-search", "3h3-list-search-shortcuts", "3h6-menubar-list-search": searchWord(in: feed)
             case "3h4-list-search-prompt": feed.days.lazy.flatMap(\.cards).first { $0.item.isPrompt }.map { "@\($0.item.handle)" }
-            case "3h5-list-search-none": "quantum toaster"
+            case "3h5-list-search-none", "3h8-list-search-section-none": "quantum toaster"
             default: nil
             }
             let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, dayIndex: day, unread: unread, copied: copied, hovered: hovered, sheetOpen: sheet, waitingStatus: waiting, placement: placement,
                                            textSize: limit == .smallest ? .small : textSize, textSizeLimit: limit,
-                                           shortcutHints: baseName.hasSuffix("-shortcuts"), search: search)
+                                           shortcutHints: baseName.hasSuffix("-shortcuts"), search: search,
+                                           searchSection: baseName.contains("-search-section") ? "Prompts of the day" : nil)
             if baseName.hasSuffix("-open"), feed.days.indices.contains(long.at.day), feed.days[long.at.day].cards.indices.contains(long.at.card) {
                 model.toggleListPrompt(feed.days[long.at.day].cards[long.at.card].item.title)
             }
