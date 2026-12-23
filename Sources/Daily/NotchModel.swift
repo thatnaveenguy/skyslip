@@ -701,6 +701,14 @@ final class NotchModel: ObservableObject {
         copy(item.url.absoluteString, mark: nil)
     }
 
+    /// Return in Cards: opens the card in front, as a click on it does. List
+    /// has no card in front, and ⌘1–⌘9 open its items.
+    func openCardForKeyboard() {
+        guard mode == .expanded, viewMode == .cards, whatsNew == nil, state.cards.indices.contains(state.cardIndex) else { return }
+        DebugHooks.log("return opens card \(state.cardIndex + 1)")
+        open(state.cards[state.cardIndex].item.url)
+    }
+
     /// ⌘C: the whole post of the List item under the pointer, or of the card
     /// in front, as its Copy icon copies it. False when there's nothing to
     /// copy, so the key goes on.
