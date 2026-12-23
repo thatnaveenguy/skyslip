@@ -54,6 +54,8 @@ final class NotchModel: ObservableObject {
             if viewMode != .cards { closeSheet() }
             // The ⌘1–⌘9 badges are List's alone.
             if viewMode != .list { showShortcutHints(false) }
+            // So is the search: Cards show one day.
+            if viewMode != .list { endSearch() }
         }
     }
 
@@ -209,6 +211,22 @@ final class NotchModel: ObservableObject {
     /// The story or prompt being dragged out of the notch, which stays where it
     /// is, dimmed, until the drag ends.
     @Published private(set) var draggedItem: Feed.Item?
+    /// ⌘F: the search field over List is open. Only while the day is pulled
+    /// down: closing the panel, switching to Cards or going to a day ends it.
+    @Published private(set) var isSearching = false
+    /// What's typed in the search field. Kept here, not in the field, as the
+    /// views are rebuilt after every change.
+    @Published private(set) var searchQuery = ""
+    /// The section the search is narrowed to, by its heading; nil for all of them.
+    @Published private(set) var searchSection: String?
+    /// Bumped by ⌘F to put the caret in the field, even when it's already open.
+    @Published private(set) var searchFocus = 0
+    /// The field, for the keys to reach it (`NotchController`). Weak: a rebuilt
+    /// List brings its own.
+    weak var searchField: NSTextField?
+    /// The last search, kept until the query, the section or the feed changes: the views ask
+    /// for the results several times a keystroke.
+    private var searchMemo: (query: String, section: String?, feed: Feed, results: [WeekSearch.Result]?)?
     @Published var geometry: NotchGeometry = .preview
     /// What's new, open over the day from the right-click menu. Only while the
     /// panel is pulled down: anything that closes the panel closes it too.
@@ -487,6 +505,7 @@ final class NotchModel: ObservableObject {
 
     func collapse() {
         clearCopiedPrompt()
+        endSearch()
         showTextSizeLimit(nil)
         showShortcutHints(false)
         pointerMovedInList(nil)
@@ -508,6 +527,12 @@ final class NotchModel: ObservableObject {
     func openListItem(number: Int) -> Bool {
         guard mode == .expanded, viewMode == .list, whatsNew == nil else { return false }
         showShortcutHints(false)
+        if let results = searchResults {
+            guard results.indices.contains(number - 1) else { return true }
+            DebugHooks.log("shortcut ⌘\(number) opens result \(number) of \(results.count)")
+            open(results[number - 1].card.item.url)
+            return true
+        }
         guard let card = day?.cards.first(where: { ListShortcut.number(forItemAt: $0.id) == number }) else { return true }
         DebugHooks.log("shortcut ⌘\(number) opens item \(card.id + 1)")
         open(card.item.url)
@@ -624,17 +649,20 @@ final class NotchModel: ObservableObject {
     /// "‹ Sat": the day before, in the notch, or on the blog past the oldest one here.
     func showOlderDay() {
         clearCopiedPrompt()
+        endSearch()
         mutate { $0.showOlderDay() }
     }
 
     /// "Mon ›"
     func showNewerDay() {
         clearCopiedPrompt()
+        endSearch()
         state.showNewerDay()
     }
 
     func showToday() {
         clearCopiedPrompt()
+        endSearch()
         state.showToday()
     }
 
@@ -687,11 +715,11 @@ final class NotchModel: ObservableObject {
         copy(item.url.absoluteString, mark: nil)
     }
 
-    /// Return in Cards: opens the card in front, as a click on it does. List
+    /// Space in Cards: opens the card in front, as a click on it does. List
     /// has no card in front, and ⌘1–⌘9 open its items.
     func openCardForKeyboard() {
         guard mode == .expanded, viewMode == .cards, whatsNew == nil, state.cards.indices.contains(state.cardIndex) else { return }
-        DebugHooks.log("return opens card \(state.cardIndex + 1)")
+        DebugHooks.log("space opens card \(state.cardIndex + 1)")
         open(state.cards[state.cardIndex].item.url)
     }
 
@@ -706,9 +734,103 @@ final class NotchModel: ObservableObject {
             copyPost(state.cards[state.cardIndex].item)
             return true
         }
-        guard let title = hoveredItem, let item = day?.sections.lazy.flatMap(\.items).first(where: { $0.title == title }) else { return false }
+        guard let title = hoveredItem, let item = listItem(titled: title) else { return false }
         copyPost(item)
         return true
+    }
+
+    /// The List item with this title: the day's, or while searching, any day's.
+    private func listItem(titled title: String) -> Feed.Item? {
+        if let item = day?.sections.lazy.flatMap(\.items).first(where: { $0.title == title }) { return item }
+        guard searchResults != nil else { return nil }
+        return feed?.days.lazy.flatMap(\.sections).flatMap(\.items).first { $0.title == title }
+    }
+
+    /// `item` as a card of its own day, for dragging it out: the day shown,
+    /// or for a search result, the day it's from.
+    func card(for item: Feed.Item) -> Card? {
+        if let card = cards.first(where: { $0.item == item }) { return card }
+        return feed?.days.lazy.flatMap(\.cards).first { $0.item == item }
+    }
+
+    // MARK: Search the week
+
+    /// What ⌘F finds for what's typed: every day in the feed, newest first.
+    /// Nil until something is typed or a section chosen, when List shows the day as it is.
+    var searchResults: [WeekSearch.Result]? {
+        guard isSearching, let feed else { return nil }
+        if let searchMemo, searchMemo.query == searchQuery, searchMemo.section == searchSection, searchMemo.feed == feed { return searchMemo.results }
+        let results = WeekSearch.results(in: feed, for: searchQuery, section: searchSection)
+        searchMemo = (searchQuery, searchSection, feed, results)
+        return results
+    }
+
+    /// The chosen section's colour, for its dot in the search field.
+    var searchSectionMark: String? {
+        feed?.days.lazy.flatMap(\.sections).first { $0.heading == self.searchSection }?.mark
+    }
+
+    /// ⌘F, or Search the Week… from the menu: opens the field over List, from
+    /// Cards too, with the caret in it. Pressed again, it selects what's typed.
+    func startSearch() {
+        guard feed != nil else { return }
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return }
+        closeWhatsNew()
+        closeSheet()
+        if viewMode != .list { switchView(to: .list) }
+        if !isSearching {
+            isSearching = true
+            DebugHooks.log("search open")
+        }
+        searchFocus += 1
+    }
+
+    /// What's typed, as it changes. The List goes back to its top for the new results.
+    func setSearchQuery(_ query: String) {
+        guard isSearching, query != searchQuery else { return }
+        searchQuery = query
+        searchChanged()
+    }
+
+    /// The search field's section menu: only this section, or nil for all of
+    /// them. What's typed stays, and searches in it.
+    func setSearchSection(_ heading: String?) {
+        guard isSearching, heading != searchSection else { return }
+        searchSection = heading
+        searchChanged()
+    }
+
+    private func searchChanged() {
+        listScrollTarget = nil
+        if let scroll = listScrollView {
+            scroll.contentView.setBoundsOrigin(.zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        DebugHooks.log("search \"\(searchQuery)\" section=\(searchSection ?? "all") results=\(searchResults.map { "\($0.count)" } ?? "day")")
+    }
+
+    /// Esc in the field, or anything that leaves List: the day again.
+    func endSearch() {
+        guard isSearching else { return }
+        isSearching = false
+        searchQuery = ""
+        searchSection = nil
+        searchMemo = nil
+        DebugHooks.log("search closed")
+    }
+
+    /// Return while searching: the result at the top of the List, where ↑ and ↓
+    /// bring them, as a click on it would.
+    func openSearchResultForKeyboard() {
+        guard mode == .expanded, viewMode == .list, whatsNew == nil, let results = searchResults, !results.isEmpty else { return }
+        let offset = (listScrollTarget ?? listScrollView?.contentView.bounds.origin.y) ?? 0
+        let top = results.enumerated()
+            .compactMap { index, result in listItemFrames[result.card.item.title].map { (index, $0) } }
+            .filter { $0.1.maxY > offset + CGFloat(ListKeyScroll.margin) }
+            .min { $0.1.minY < $1.1.minY }?.0 ?? 0
+        DebugHooks.log("return opens result \(top + 1) of \(results.count)")
+        open(results[top].card.item.url)
     }
 
     private func copy(_ text: String, mark: Copied?) {
@@ -953,7 +1075,9 @@ final class NotchModel: ObservableObject {
         textSize: TextSize = .default,
         textSizeLimit: TextSize.Limit? = nil,
         whatsNew: WhatsNew.Sheet? = nil,
-        shortcutHints: Bool = false
+        shortcutHints: Bool = false,
+        search: String? = nil,
+        searchSection: String? = nil
     ) -> NotchModel {
         let defaults = UserDefaults(suiteName: "daily-preview")!
         defaults.removePersistentDomain(forName: "daily-preview")
@@ -976,6 +1100,11 @@ final class NotchModel: ObservableObject {
             model.draggedItem = model.cards[draggedCard].item
         }
         if let whatsNew { model.whatsNew = whatsNew }
+        if let search {
+            model.isSearching = true
+            model.searchQuery = search
+            model.searchSection = searchSection
+        }
         model.showShortcutHints(shortcutHints)
         return model
     }
