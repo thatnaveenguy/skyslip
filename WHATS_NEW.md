@@ -6,6 +6,11 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+## 1.0.9
+
+- **Search the week.** Press ⌘F in the open day to find any story from the last seven days, or pick a section to see all of it. <!-- icon: magnifyingglass -->
+- **Open a card with Space.** In Cards, Space opens the card in front, instead of Return. <!-- icon: space -->
+
 ## 1.0.8
 
 - **Open a card with Return.** In Cards, Return opens the card in front, as a click does. <!-- icon: return -->
