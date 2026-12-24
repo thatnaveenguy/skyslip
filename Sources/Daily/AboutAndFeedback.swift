@@ -4,7 +4,7 @@ import DailyCore
 /// The right-click menu's "About" and "Report a bug…".
 enum AboutAndFeedback {
     /// The standard About window: icon, name, version, and links to the product
-    /// page, the Daily and the repo. The app has no Dock icon, so it has to bring
+    /// page and the repo. The app has no Dock icon, so it has to bring
     /// itself forward or the window opens behind whatever has focus. That's the
     /// one place it takes focus, and only because the person asked for it.
     @MainActor
@@ -34,7 +34,6 @@ enum AboutAndFeedback {
     private static func credits() -> NSAttributedString {
         let links: [(String, URL?)] = [
             ("Product page", Product.productPage),
-            ("The Daily", URL(string: "https://thecuriousengineer.dev/daily/")),
             ("GitHub", Product.repository),
         ]
         let paragraph = NSMutableParagraphStyle()

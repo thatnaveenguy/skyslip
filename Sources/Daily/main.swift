@@ -1,7 +1,7 @@
 import AppKit
 import DailyCore
 
-// The blog's Daily AI news in the notch. The app's name is in Support/Info.plist.
+// The Daily AI news in the notch. The app's name is in Support/Info.plist.
 //
 //   Daily                       run the app (no Dock icon; lives in the notch)
 //   Daily --reset               forget what was read, so today pops again

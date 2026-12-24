@@ -110,7 +110,7 @@ public enum PopPolicy {
         // `feed.days` is newest-first, so `held.last` is the earliest upcoming day.
         let earliestHeld = held.last
         let nextRelease = earliestHeld.flatMap { releaseTime(for: $0.date, calendar: calendar) }
-        let visible = released.isEmpty ? nil : Feed(version: feed.version, days: released, earlier: feed.earlier)
+        let visible = released.isEmpty ? nil : Feed(version: feed.version, days: released)
         let status = visible.flatMap {
             waitingStatus(visibleLatest: $0.latest.date, heldDay: earliestHeld?.date, at: now, calendar: calendar)
         }

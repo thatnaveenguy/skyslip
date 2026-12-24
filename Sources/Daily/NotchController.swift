@@ -1106,15 +1106,14 @@ final class NotchController {
         model.showShortcutHints(false)
     }
 
-    /// A sideways swipe is ← or →, except that it stays in the notch: past the
-    /// oldest day here it stops, where "‹" would open the blog in the browser.
+    /// A sideways swipe is ← or →. Past the oldest or newest day here it stops.
     private func moveDay(_ day: ScrollPager.DayMove) {
         if debugHooks != nil { DebugHooks.log("swipe day \(day)") }
         switch day {
         case .newer:
             model.showNewerDay()
         case .older:
-            guard let feed = model.feed, case .day = feed.older(than: model.state.dayIndex) else { return }
+            guard model.state.hasOlderDay else { return }
             model.showOlderDay()
         }
     }

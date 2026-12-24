@@ -1,6 +1,6 @@
 # SkySlip
 
-A Mac app that shows the blog's Daily AI news in the notch.
+A Mac app that shows the Daily AI news in the notch.
 
 ## Priorities
 
@@ -15,8 +15,13 @@ A Mac app that shows the blog's Daily AI news in the notch.
 
 ## The blog
 
-- The app's product page is https://thecuriousengineer.dev/products/skyslip/. The news comes from the blog's Daily, https://thecuriousengineer.dev/daily/, through its feed, `/daily/latest.json`.
-- The app, the README and those two pages describe the same thing, so they should agree: what the app does and promises, its wording, its views, keys and colours. When you work on anything they cover, compare them. If they've drifted, tell me what differs and suggest a change on whichever side is out of date, the blog included. The blog lives in its own repo, so suggest blog changes rather than making them.
+- The app's product page is https://thecuriousengineer.dev/products/skyslip/. It lives in the blog's own repo.
+- The app, the README and that page describe the same thing, so they should agree: what the app does and promises, its wording, its views, keys and colours. When you work on anything they cover, compare them. If they've drifted, tell me what differs and suggest a change on whichever side is out of date, the blog included. Suggest blog changes rather than making them.
+
+## The Daily
+
+- The news is in `daily/`, one JSON file per month, written each morning by a bot that follows `daily/AGENTS.md`. Merging to `dev` publishes it to GitHub Pages (`.github/workflows/daily.yml`): the app's feed, https://skyslip.thecuriousengineer.dev/latest.json, and https://skyslip.thecuriousengineer.dev/rss.xml.
+- Versions up to 1.0.9 read https://thecuriousengineer.dev/daily/latest.json. The blog copies the feed there every morning, so a change to its shape must still work in them (`buildFeed` in `scripts/daily/build.mjs`).
 
 ## Docs
 
