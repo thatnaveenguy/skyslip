@@ -23,8 +23,8 @@ private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate, @un
     }
 }
 
-/// Fetches the feed. Sends the last ETag so an unchanged feed costs an empty
-/// `304 Not Modified`, and keeps the last good copy on disk so the notch still
+/// Fetches the feed. Sends the ETags seen for the cached copy so an unchanged feed
+/// costs an empty `304 Not Modified`, and keeps the last good copy on disk so the notch still
 /// works offline or when the network is slow to come back after wake.
 public final class FeedClient: @unchecked Sendable {
     /// Upper bound on `latest.json` (normally ~15 KB), guarding against
@@ -39,7 +39,7 @@ public final class FeedClient: @unchecked Sendable {
 
     public struct Result: Equatable, Sendable {
         public let feed: Feed
-        /// False when the server said 304 and the cached copy was used.
+        /// False when the server said 304, or sent the cached copy's bytes again.
         public let changed: Bool
     }
 
@@ -124,15 +124,33 @@ public final class FeedClient: @unchecked Sendable {
         }
 
         let feed = try Feed.decode(data)
+        let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+        // The same bytes under another ETag: remember both. With no stored ETag
+        // the last write may have failed, so the file may not be what's showing.
+        if let known = preferences.etag, data == (try? Data(contentsOf: cacheFile)) {
+            if let etag { preferences.etag = Self.adding(etag, to: known) }
+            return Result(feed: feed, changed: false)
+        }
+
+        // Cleared first, so quitting mid-way can't leave the old copy's ETags on the new one.
+        preferences.etag = nil
         do {
             try FileManager.default.createDirectory(at: cacheFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: cacheFile, options: .atomic)
-            preferences.etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+            preferences.etag = etag
         } catch {
             // Don't store an ETag for a copy we couldn't cache on disk.
-            preferences.etag = nil
         }
         return Result(feed: feed, changed: true)
+    }
+
+    /// An `If-None-Match` list with `etag` first, then the newest of `known`, 4 at most.
+    static func adding(_ etag: String, to known: String) -> String {
+        let quoted = #/(?:W/)?"[^"]*"/#
+        // One without quotes can't go in a list, so it's kept alone.
+        guard etag.wholeMatch(of: quoted) != nil else { return etag }
+        let others = known.matches(of: quoted).map { String($0.output) }.filter { $0 != etag }
+        return ([etag] + others.prefix(3)).joined(separator: ", ")
     }
 
     private static func fileSize(at url: URL) -> Int? {
