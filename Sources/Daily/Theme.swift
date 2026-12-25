@@ -12,6 +12,8 @@ enum Theme {
     static let segmentOn = Color(hex: "#21262D")
     static let unreadDot = Color(hex: "#F06A24")
     static let copiedGreen = Color(hex: "#3FB950")
+    /// Behind what a search matched.
+    static let searchTint = headline.opacity(0.18)
 
     /// The blog's headings used to be `"Inter UI", sans-serif` with no font
     /// shipped, so a Mac without Inter UI showed the browser's sans-serif:

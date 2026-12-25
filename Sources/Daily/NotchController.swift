@@ -924,6 +924,8 @@ final class NotchController {
     /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
     /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
     /// ⌘F searches the week, from List or Cards (`consumeWhileSearching`).
+    /// ⌘D bookmarks the List item under the pointer or the card in front, and
+    /// B shows the bookmarks.
     /// Other keys do nothing, quietly: outside the search nothing in the panel
     /// takes typing, so passing them on would only make macOS beep. Other ⌘
     /// shortcuts still go through.
@@ -955,6 +957,9 @@ final class NotchController {
                 // ⌘C: the List item under the pointer, or the card in front
                 let isC = event.charactersIgnoringModifiers?.lowercased() == "c" || event.keyCode == 8
                 if isC, commandAlone, model.copyForKeyboard() { return true }
+                // ⌘D: bookmarks it, or removes its bookmark. Held, it does it once.
+                if commandAlone, KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) == "d",
+                   event.isARepeat || model.bookmarkForKeyboard() { return true }
                 // ⌘1–⌘9: open that item in List
                 if commandAlone, let number = ListShortcut.number(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers),
                    model.openListItem(number: number) { return true }
@@ -971,9 +976,14 @@ final class NotchController {
                 if event.keyCode == 53 { model.closeWhatsNew() }
                 return true
             }
-            if KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) == "t" {
+            switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
+            case "t":
                 model.showToday()
                 return true
+            case "b":
+                model.showBookmarks()
+                return true
+            default: break
             }
             // Space, in Cards: the card in front. Held, it
             // opens it once (the panel closes as it opens).
@@ -1031,12 +1041,12 @@ final class NotchController {
     }
 
     /// A key while the search field is open. Typing goes to the field: letters
-    /// (T too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
+    /// (T and B too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
     /// text selected in it, which with no Edit menu in the menu bar would
     /// otherwise do nothing. The day's keys work on the results: Esc closes the
     /// search (the next Esc closes the day), Return opens the result at the
     /// top, ↑ and ↓ step through them. Nil for keys that carry on as in List
-    /// (↑, ↓, ⌘C, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
+    /// (↑, ↓, ⌘C, ⌘D, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
     /// (Japanese, Chinese…), every key is its own.
     private func consumeWhileSearching(_ event: NSEvent) -> Bool? {
         let editor = model.searchField?.currentEditor() as? NSTextView
@@ -1056,7 +1066,7 @@ final class NotchController {
         }
         switch event.keyCode {
         case 53: // Esc
-            model.endSearch()
+            model.closeSearch()
             return true
         case 36, 76: // Return, Enter
             if !event.isARepeat { model.openSearchResultForKeyboard() }
