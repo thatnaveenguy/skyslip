@@ -72,7 +72,7 @@ jobs:
 
       - name: Bundle the app
         # The same universal, ad-hoc signed build a release makes.
-        run: VERSION=0.0.0 BUILD_NUMBER="$GITHUB_RUN_NUMBER" scripts/bundle.sh
+        run: UNIVERSAL=1 VERSION=0.0.0 BUILD_NUMBER="$GITHUB_RUN_NUMBER" scripts/bundle.sh
 
       - name: Check the bundle
         run: |

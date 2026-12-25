@@ -3,12 +3,16 @@
 # Support/Info.plist (the product name).
 #
 #   scripts/bundle.sh                         ad-hoc signed, for this Mac
-#   SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
+#   UNIVERSAL=1 SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
 #                                             signed for other Macs (then notarize it)
 #   VERSION=0.3.1 BUILD_NUMBER=42 scripts/bundle.sh
 #                                             stamps the version into the bundle's Info.plist;
 #                                             without them it keeps what Support/Info.plist says
 #   CONFIGURATION=debug scripts/bundle.sh     includes #if DEBUG hooks for local testing
+#   UNIVERSAL=1 scripts/bundle.sh             Apple silicon and Intel, as CI and releases build
+#                                             it; without it, only this Mac's architecture,
+#                                             which is half the compiling and shares its
+#                                             build with `swift build` and `swift test`
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -25,8 +29,10 @@ case "${BUILD_NUMBER:-1}" in
     *[!0-9]*) echo "bundle.sh: BUILD_NUMBER must be a whole number, got '$BUILD_NUMBER'" >&2; exit 2 ;;
 esac
 
-swift build -c "$CONFIGURATION" --arch arm64 --arch x86_64
-BIN="$(swift build -c "$CONFIGURATION" --arch arm64 --arch x86_64 --show-bin-path)"
+set -- -c "$CONFIGURATION"
+if [ "${UNIVERSAL:-}" = 1 ]; then set -- "$@" --arch arm64 --arch x86_64; fi
+swift build "$@"
+BIN="$(swift build "$@" --show-bin-path)"
 
 NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" Support/Info.plist)"
 EXECUTABLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Support/Info.plist)"

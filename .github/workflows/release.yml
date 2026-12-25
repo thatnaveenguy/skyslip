@@ -149,6 +149,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
+          UNIVERSAL: 1
         # Signs with $SIGN_IDENTITY when the step above set it, ad-hoc otherwise.
         run: scripts/bundle.sh
 
