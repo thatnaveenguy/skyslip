@@ -210,20 +210,23 @@ struct SearchField: NSViewRepresentable {
 /// feed, newest first, each with its section's colour and its day over it.
 /// They behave as the day's rows do: a click opens one, ⌘1 to ⌘9 the first
 /// nine, ↑ and ↓ step through them, ⌘C, drag out and right-click work on them.
+/// Like them, it doesn't watch the model: what it shows is passed in.
 struct WeekSearchList: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
+    let section: String?
+    let textSize: TextSize
 
     var body: some View {
-        let text = TextSizing(model.textSize)
+        let text = TextSizing(textSize)
         VStack(alignment: .leading, spacing: 0) {
             Text(Self.count(results.count)).kerning(0.6)
                 .font(Theme.body(12, .semibold))
                 .foregroundStyle(Theme.muted)
                 .padding(.bottom, 14)
             if results.isEmpty {
-                Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”\(model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
+                Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”\(section.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
                     .font(Theme.body(text.points(14)))
                     .foregroundStyle(Theme.gist)
                     .fixedSize(horizontal: false, vertical: true)
@@ -231,7 +234,7 @@ struct WeekSearchList: View {
             ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
                 let section = result.card.section
                 ItemRow(model: model, item: result.card.item, colour: section.mark, panel: section.shades.first,
-                        sizes: .list.scaled(model.textSize), shortcut: ListShortcut.number(forItemAt: index),
+                        sizes: .list.scaled(textSize), shortcut: ListShortcut.number(forItemAt: index),
                         date: DayFormat.short(result.date))
                     .padding(.bottom, text.spacing(32))
             }
