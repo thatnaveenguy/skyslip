@@ -15,9 +15,15 @@ import SwiftUI
 final class ListDocument: NSView {
     override var isFlipped: Bool { true }
 
-    /// The rows below the content: how many, and how to build one.
+    /// The rows below the content: what each shows, and how to build one.
     struct Rows {
-        var count = 0
+        /// All a row's view is built from. The same key in the same place is the same view.
+        struct Key: Equatable {
+            let result: WeekSearch.Result
+            let isLast: Bool
+            let textSize: TextSize
+        }
+        var keys: [Key] = []
         var view: (Int) -> AnyView = { _ in AnyView(EmptyView()) }
     }
 
@@ -28,12 +34,10 @@ final class ListDocument: NSView {
     /// The last place scrolled to, to tell how fast it's going.
     private var scrolledTo: CGFloat = 0
     /// The next row ahead, waiting for its turn. Nil when there are enough.
-    private var ahead: DispatchWorkItem?
-    /// Whether that is still the wait for typing to pause.
-    private var isPausing = false
+    private var ahead: (work: DispatchWorkItem, due: DispatchTime)?
 
-    /// Hears where the rows built so far are, as they're laid out.
-    var onRowFrames: (([CGRect]) -> Void)?
+    /// Hears what the rows built so far show and where they are, as they're laid out.
+    var onRowFrames: (([(key: Rows.Key, frame: CGRect)]) -> Void)?
     /// Hears where the pointer is over the List, from its top-left, as it moves
     /// or the List scrolls under it; nil once it's off the List.
     private let onPointer: ((CGPoint?) -> Void)?
@@ -53,15 +57,19 @@ final class ListDocument: NSView {
 
     /// Shows `view`, with `rows` under it, at the width of `visible`, what the
     /// List is scrolled to. Rows already built are kept for the new ones as far
-    /// down as that needs, and the rest are dropped.
-    func show(_ view: AnyView, rows: Rows, visible: CGRect) {
+    /// down as that needs, or while they're the same rows, and the rest are
+    /// dropped. `refresh` when something else a row is built from has changed.
+    func show(_ view: AnyView, rows: Rows, visible: CGRect, refresh: Bool) {
+        let old = self.rows.keys
+        self.rows = rows
         content.rootView = watched(view)
         scrolledTo = visible.minY
-        self.rows = rows
         let end = ListGrowth.mustReach(visibleBottom: visible.maxY, viewport: visible.height, step: 0)
         var height = content.intrinsicContentSize.height, kept = 0
-        while kept < min(built.count, rows.count), height < end {
-            built[kept].rootView = watched(rows.view(kept))
+        while kept < min(built.count, rows.keys.count) {
+            let isSame = !refresh && old[kept] == rows.keys[kept]
+            guard isSame || height < end else { break }
+            if !isSame { built[kept].rootView = watched(rows.view(kept)) }
             height += built[kept].intrinsicContentSize.height
             kept += 1
         }
@@ -69,49 +77,54 @@ final class ListDocument: NSView {
         built.removeSubrange(kept...)
         addRows(from: height, to: end)
         place(width: visible.width)
+        ahead?.work.cancel()
+        ahead = nil
         buildAhead(after: ListGrowth.pause)
-        isPausing = true
     }
 
-    /// The List scrolled: builds the rows it needs now, and the ones ahead of
-    /// them after this frame is drawn, so it doesn't wait for them.
+    /// The List scrolled: builds the rows it needs by the next frame, and leaves
+    /// the ones past those for after this frame is drawn. Never a row that shows
+    /// already: it would be drawn a frame late, and flash empty.
     func scrolled(to visible: CGRect) {
         reportPointer()
         let step = visible.minY - scrolledTo
         scrolledTo = visible.minY
         build(through: ListGrowth.mustReach(visibleBottom: visible.maxY, viewport: visible.height, step: step))
-        if ahead == nil || isPausing { buildAhead(after: ListGrowth.between) }
+        buildAhead(after: ListGrowth.between)
     }
 
     /// The next screens' rows, one at a time from `delay` on, so a scroll finds
-    /// them built. Ends with enough of them past what shows, or no List;
-    /// showing anything else starts the wait again.
+    /// them built. Ends with enough of them past what shows, or no List on screen.
     private func buildAhead(after delay: Double) {
-        ahead?.cancel()
-        ahead = nil
-        isPausing = false
-        guard built.count < rows.count, let clip = enclosingScrollView?.contentView,
-              frame.height < ListGrowth.shouldReach(visibleBottom: clip.bounds.maxY, viewport: clip.bounds.height) else { return }
+        guard built.count < rows.keys.count, window != nil, let visible = enclosingScrollView?.contentView.bounds,
+              frame.height < ListGrowth.shouldReach(visibleBottom: visible.maxY, viewport: visible.height) else { return }
+        let due = DispatchTime.now() + delay
+        if let ahead {
+            // One is coming, unless it's still the wait for typing to pause
+            guard due < ahead.due else { return }
+            ahead.work.cancel()
+        }
         let next = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            self.ahead = nil
             self.build(through: self.frame.height + 1)
             self.buildAhead(after: ListGrowth.between)
         }
-        ahead = next
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: next)
+        ahead = (next, due)
+        DispatchQueue.main.asyncAfter(deadline: due, execute: next)
     }
 
     /// Builds rows until they reach `y`, so the List can be scrolled there
     /// straight away.
     func build(through y: CGFloat) {
-        guard built.count < rows.count, frame.height < y else { return }
+        guard built.count < rows.keys.count, frame.height < y else { return }
         addRows(from: frame.height, to: y)
         place(width: frame.width)
     }
 
     private func addRows(from height: CGFloat, to y: CGFloat) {
         var height = height
-        while built.count < rows.count, height < y {
+        while built.count < rows.keys.count, height < y {
             let row = ListHostingView(rootView: watched(rows.view(built.count)))
             // No safe area: worked out again for every row on each frame of a scroll
             row.safeAreaRegions = []
@@ -153,7 +166,7 @@ final class ListDocument: NSView {
         }
         let size = NSSize(width: width, height: y)
         if frame.size != size { setFrameSize(size) }
-        onRowFrames?(built.map(\.frame))
+        onRowFrames?(zip(rows.keys, built).map { ($0, $1.frame) })
     }
 
     /// VoiceOver, or anything else that reads the List this way, finds every

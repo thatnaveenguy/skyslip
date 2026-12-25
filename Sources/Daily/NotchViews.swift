@@ -539,7 +539,10 @@ struct DailyList: View {
     private var laterResults: ListDocument.Rows {
         guard let results = model.searchResults, results.count > ListGrowth.first else { return .init() }
         let model = model, textSize = model.textSize
-        return .init(count: results.count - ListGrowth.first) { index in
+        let keys = results.indices.dropFirst(ListGrowth.first).map {
+            ListDocument.Rows.Key(result: results[$0], isLast: $0 == results.count - 1, textSize: textSize)
+        }
+        return .init(keys: keys) { index in
             AnyView(WeekSearchRow(model: model, results: results, index: ListGrowth.first + index, textSize: textSize))
         }
     }
@@ -641,12 +644,12 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
     let content: Content
     let contentKey: Key
     let rows: ListDocument.Rows
-    var onRowFrames: (([CGRect]) -> Void)?
+    var onRowFrames: (([(key: ListDocument.Rows.Key, frame: CGRect)]) -> Void)?
     var onPointer: ((CGPoint?) -> Void)?
     /// Hears the scroll view once it's made, for scrolling it from the keyboard.
     var onMake: ((NSScrollView) -> Void)?
 
-    init(contentKey: Key, rows: ListDocument.Rows = .init(), onRowFrames: (([CGRect]) -> Void)? = nil,
+    init(contentKey: Key, rows: ListDocument.Rows = .init(), onRowFrames: (([(key: ListDocument.Rows.Key, frame: CGRect)]) -> Void)? = nil,
          onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.contentKey = contentKey
         self.rows = rows
@@ -712,8 +715,13 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         var contentKey: ContentKey?
         private var observer: NSObjectProtocol?
         private var scrollObserver: NSObjectProtocol?
-        /// The width the content was last laid out at.
-        private var laidOutWidth: CGFloat?
+        /// How the content was last laid out, apart from what's in it.
+        private struct Look: Equatable {
+            var width: CGFloat
+            var reduceMotion: Bool?
+            var colorScheme: ColorScheme?
+        }
+        private var look: Look?
 
         func observe(_ scroll: NSScrollView) {
             observer = NotificationCenter.default.addObserver(
@@ -721,7 +729,7 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
             ) { [weak self, weak scroll] _ in
                 MainActor.assumeIsolated {
                     // Only a new width changes how the text wraps.
-                    guard let self, let scroll, scroll.contentView.bounds.width != self.laidOutWidth else { return }
+                    guard let self, let scroll, scroll.contentView.bounds.width != self.look?.width else { return }
                     self.update(scroll)
                 }
             }
@@ -743,11 +751,13 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
             // line of its own, a whole day's worth of text work thrown away as
             // soon as the real width comes.
             guard width > 0 else { return }
-            laidOutWidth = width
+            let look = Look(width: width, reduceMotion: contentKey?.reduceMotion, colorScheme: contentKey?.colorScheme)
+            let refresh = look != self.look
+            self.look = look
             let view = rows.view, environment = environment
             document.show(AnyView(content.frame(width: width)),
-                          rows: .init(count: rows.count) { AnyView(view($0).environment(\.self, environment).frame(width: width)) },
-                          visible: scroll.contentView.bounds)
+                          rows: .init(keys: rows.keys) { AnyView(view($0).environment(\.self, environment).frame(width: width)) },
+                          visible: scroll.contentView.bounds, refresh: refresh)
         }
 
         deinit {
