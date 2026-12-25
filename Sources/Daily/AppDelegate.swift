@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.model.popIfDue()
-                    self?.controller.recheckPointer()
+                    self?.controller.proveHoverAgain()
                     self?.refresh(after: 5)
                 }
             })
@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observers.append(workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.model.popIfDue()
-                self?.controller.recheckPointer()
+                self?.controller.spaceChanged()
             }
         })
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in

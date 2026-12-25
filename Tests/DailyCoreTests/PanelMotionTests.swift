@@ -74,3 +74,89 @@ final class HoverWatchTests: XCTestCase {
         for _ in 0..<1000 { XCTAssertTrue(watch.staysOn(atNotch: true)) }
     }
 }
+
+final class HoverProofTests: XCTestCase {
+    /// The pointer comes in from outside and leaves, with the trigger's report
+    /// before the move that comes in, after it, after leaving, or never.
+    private enum Report { case first, after, late, never }
+
+    private func visit(_ proof: inout HoverProof, _ report: Report) {
+        proof.pointerMoved(inside: false)
+        if report == .first { proof.triggerReported() }
+        proof.pointerMoved(inside: true)
+        if report == .after { proof.triggerReported() }
+        proof.pointerMoved(inside: true)
+        proof.pointerMoved(inside: false)
+        if report == .late { proof.triggerReported() }
+        proof.pointerMoved(inside: false)
+    }
+
+    func testAReportedVisitProvesItInEitherOrder() {
+        for report in [Report.first, .after, .late] {
+            var proof = HoverProof()
+            XCTAssertFalse(proof.isProven)
+            visit(&proof, report)
+            XCTAssertTrue(proof.isProven, "\(report)")
+        }
+    }
+
+    func testATriggerThatNeverReportsIsNeverProven() {
+        var proof = HoverProof()
+        for _ in 0..<100 { visit(&proof, .never) }
+        XCTAssertFalse(proof.isProven)
+    }
+
+    /// macOS can say the pointer came into a window that has just appeared
+    /// under it. That doesn't show it notices one moving in.
+    func testAReportForAPointerAlreadyThereProvesNothing() {
+        var proof = HoverProof()
+        proof.triggerReported()
+        proof.pointerMoved(inside: true)
+        proof.triggerReported()
+        proof.pointerMoved(inside: true)
+        XCTAssertFalse(proof.isProven)
+        proof.pointerMoved(inside: false)
+        XCTAssertFalse(proof.isProven)
+        visit(&proof, .never)
+        XCTAssertFalse(proof.isProven)
+    }
+
+    func testAReportAloneProvesNothing() {
+        var proof = HoverProof()
+        proof.pointerMoved(inside: false)
+        proof.triggerReported()
+        XCTAssertFalse(proof.isProven)
+        proof.pointerMoved(inside: false)
+        visit(&proof, .never)
+        XCTAssertFalse(proof.isProven)
+    }
+
+    func testAMissedVisitTakesTheProofAwayAndAReportedOneBringsItBack() {
+        for report in [Report.first, .after, .late] {
+            var proof = HoverProof()
+            visit(&proof, report)
+            visit(&proof, .never)
+            XCTAssertFalse(proof.isProven)
+            for _ in 0..<3 {
+                visit(&proof, report)
+                XCTAssertTrue(proof.isProven, "\(report)")
+            }
+        }
+    }
+
+    /// Leaving one visit unfinished (the monitors stopped, say) isn't a miss.
+    func testAVisitStillGoingOnIsNotAMiss() {
+        var proof = HoverProof()
+        visit(&proof, .first)
+        proof.pointerMoved(inside: true)
+        XCTAssertTrue(proof.isProven)
+    }
+
+    /// Moves outside, however many, say nothing about the trigger.
+    func testMovingElsewhereChangesNothing() {
+        var proof = HoverProof()
+        visit(&proof, .after)
+        for _ in 0..<1000 { proof.pointerMoved(inside: false) }
+        XCTAssertTrue(proof.isProven)
+    }
+}
