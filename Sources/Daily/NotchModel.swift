@@ -245,6 +245,15 @@ final class NotchModel: ObservableObject {
     var appVersion = Product.version
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
+    /// Set by NotchController as the mode changes: this opening's animation is
+    /// one to watch, for its safeguard rebuild.
+    var watchesOpening = false
+    /// How many openings have been watched, and how far the views have animated
+    /// towards that count, frame by frame (`MotionProbe`): equal once the latest
+    /// is fully on screen. A count, as it never comes back to where an earlier,
+    /// stalled animation was left. Not published: the mode changes with it.
+    private(set) var watchedOpenings = 0.0
+    var shownOpenings = 0.0
     /// True once a collapse to `.hidden` in Notch mode has finished animating,
     /// so the panel clears its black shape behind the physical notch before
     /// shrinking its window frame (and stays transparent while resting).
@@ -1019,7 +1028,11 @@ final class NotchModel: ObservableObject {
         if next.mode != .hidden && isHiddenSettled {
             isHiddenSettled = false
         }
+        let modeChanged = next.mode != state.mode
         state = next
+        // After `state`, never before: storing it can lay the views out with the
+        // old mode, and the new count would then be drawn ahead of the opening.
+        if modeChanged && watchesOpening { watchedOpenings += 1 }
         if state.mode != .expanded, whatsNew != nil { closeWhatsNew() }
         if state.phase != before {
             DebugHooks.log("phase \(before) -> \(state.phase) (mode=\(state.mode)) from \(caller)")

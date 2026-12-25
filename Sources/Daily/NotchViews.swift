@@ -21,6 +21,7 @@ struct NotchRootView: View {
         }
         .id(model.renderToken)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.placement == .menuBar ? .topTrailing : .top)
+        .background(MotionProbe(openings: model.watchedOpenings, model: model).animation(modeAnimation, value: model.watchedOpenings))
         .animation(modeAnimation, value: model.mode)
         // List and Cards are different sizes: the shape springs between them as it
         // does between modes, and when the "Showing …" line comes or goes.
@@ -104,6 +105,24 @@ struct NotchRootView: View {
                 if let day = model.day { ExpandedView(model: model, feed: feed, day: day) }
             }
         }
+    }
+}
+
+/// Draws nothing: it's animated along with an opening NotchController watches,
+/// and tells the model how far that got. Outside the views `renderToken`
+/// rebuilds, so a rebuild can't make a stalled animation look finished.
+private struct MotionProbe: View, Animatable {
+    var openings: Double
+    let model: NotchModel
+
+    nonisolated var animatableData: Double {
+        get { openings }
+        set { openings = newValue }
+    }
+
+    var body: some View {
+        let _ = model.shownOpenings = openings
+        Color.clear
     }
 }
 

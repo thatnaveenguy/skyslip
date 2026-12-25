@@ -53,3 +53,39 @@ final class HoverDwellTests: XCTestCase {
         XCTAssertEqual(dwell.wait(at: 101.5), HoverDwell.delay)
     }
 }
+
+final class MotionWatchTests: XCTestCase {
+    func testAFinishedAnimationIsSettledAtTheFirstLook() {
+        var watch = MotionWatch()
+        XCTAssertEqual(watch.look(at: 4, target: 4), .arrived)
+        // A spring's last fraction of a point
+        XCTAssertEqual(watch.look(at: 4.0005, target: 4), .arrived)
+    }
+
+    func testAClockThatNeverRanStalls() {
+        var watch = MotionWatch()
+        XCTAssertEqual(watch.look(at: 3, target: 4), .unsure)
+        XCTAssertEqual(watch.look(at: 3, target: 4), .stalled)
+    }
+
+    func testAnAnimationStoppedPartWayStalls() {
+        var watch = MotionWatch()
+        XCTAssertEqual(watch.look(at: 3.4, target: 4), .unsure)
+        XCTAssertEqual(watch.look(at: 3.98, target: 4), .unsure)
+        XCTAssertEqual(watch.look(at: 3.98, target: 4), .stalled)
+    }
+
+    func testALateStartIsWaitedFor() {
+        var watch = MotionWatch()
+        XCTAssertEqual(watch.look(at: 3, target: 4), .unsure)
+        XCTAssertEqual(watch.look(at: 3.5, target: 4), .unsure)
+        XCTAssertEqual(watch.look(at: 4, target: 4), .arrived)
+    }
+
+    func testAnEarlierStalledAnimationNeverLooksFinished() {
+        // Closed on a stopped clock, then opened: the count moved on
+        var watch = MotionWatch()
+        XCTAssertEqual(watch.look(at: 5, target: 7), .unsure)
+        XCTAssertEqual(watch.look(at: 5, target: 7), .stalled)
+    }
+}
