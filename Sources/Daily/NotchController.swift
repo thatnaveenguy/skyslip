@@ -40,6 +40,20 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     }
     private var pointerArea: NSTrackingArea?
 
+    /// VoiceOver, or anything else that uses accessibility, looked at the views.
+    /// SwiftUI builds them no accessibility tree until something does.
+    var onAccessibilityRead: (() -> Void)?
+
+    override func accessibilityChildren() -> [Any]? {
+        onAccessibilityRead?()
+        return super.accessibilityChildren()
+    }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        onAccessibilityRead?()
+        return super.accessibilityHitTest(point)
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let pointerArea { removeTrackingArea(pointerArea) }
@@ -98,6 +112,8 @@ final class NotchController {
     /// Nothing is left of the day as it was last open: the views were rebuilt
     /// with the panel closed since (`scheduleRebuild`).
     private var dayIsFresh = true
+    /// Whether anything read the views through accessibility since they were last rebuilt.
+    private var dayWasRead = false
     /// ⌘ held alone in List: the wait before its ⌘1–⌘9 badges show
     /// (`ListShortcut.revealDelay`). Nil the rest of the time.
     private var shortcutHintTimer: Timer?
@@ -131,6 +147,7 @@ final class NotchController {
         let hosting = FirstMouseHostingView(rootView: NotchRootView(model: model))
         hosting.sizingOptions = []
         panel.contentView = hosting
+        hosting.onAccessibilityRead = { [weak self] in self?.dayWasRead = true }
         model.canPop = { [weak panel] in panel?.isOnActiveSpace ?? false }
         // Menus post these on the main thread; a nil queue runs them there and
         // then, before the menu draws.
@@ -689,10 +706,11 @@ final class NotchController {
     /// the views may still hold something of the last time the day was open,
     /// such as how far the List was scrolled, which the rebuild clears:
     /// reopened before they were rebuilt closed, and always in Menu Bar mode,
-    /// which keeps them as they were while closed.
+    /// which keeps them as they were while closed. Nor when VoiceOver or the like
+    /// has read them: read as the List opens, they can go on listing no stories.
     private func scheduleRebuild(for mode: NotchModel.Mode, wasSteadilyShown: Bool) {
         // `model.mode` is still the old mode when it's the mode that changed (see `apply`).
-        let watches = mode == .expanded && model.mode != mode && model.placement == .notch && dayIsFresh && !wasSteadilyShown
+        let watches = mode == .expanded && model.mode != mode && model.placement == .notch && dayIsFresh && !dayWasRead && !wasSteadilyShown
         if mode == .expanded { dayIsFresh = false }
         model.watchesOpening = watches
         // Watched, the first look is early, so stalled views are still rebuilt after 0.5 s.
@@ -712,6 +730,9 @@ final class NotchController {
                     if self.debugHooks != nil { DebugHooks.log("no safeguard rebuild: the panel was on screen throughout") }
                     return
                 }
+                if watch != nil, self.dayWasRead {
+                    return self.checkMotion(for: mode, after: MotionWatch.interval, wasSteadilyShown: wasSteadilyShown, watch: nil)
+                }
                 if var watch, self.panel.isOnActiveSpace, self.panel.occlusionState.contains(.visible) {
                     switch watch.look(at: self.model.shownOpenings, target: self.model.watchedOpenings) {
                     case .arrived:
@@ -727,6 +748,7 @@ final class NotchController {
                     self.model.setHiddenSettled(true)
                 }
                 if mode != .expanded { self.dayIsFresh = true }
+                self.dayWasRead = false
                 self.model.renderToken += 1
             }
         }
@@ -763,6 +785,7 @@ final class NotchController {
                         self.rebuildTimer?.invalidate()
                         self.rebuildTimer = nil
                         self.dayIsFresh = true
+                        self.dayWasRead = false
                         self.model.setHiddenSettled(true)
                         self.model.renderToken += 1
                         self.afterNextCommit { [weak self] in
