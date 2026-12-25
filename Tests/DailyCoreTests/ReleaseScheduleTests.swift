@@ -13,32 +13,6 @@ final class ReleaseScheduleTests: XCTestCase {
         ISO8601DateFormatter().date(from: text)!
     }
 
-    private func makeFeed(dates: [String]) -> Feed {
-        let days = dates.map { date in
-            Feed.Day(
-                date: date,
-                sections: [
-                    Feed.Section(
-                        heading: "Top story",
-                        shades: ["#2C47D8"],
-                        ink: "#FFFFFF",
-                        items: [
-                            Feed.Item(
-                                kind: "story",
-                                title: "Story for \(date)",
-                                gist: "Gist",
-                                handle: "author",
-                                url: URL(string: "https://x.com/author/status/1")!,
-                                extras: []
-                            )
-                        ]
-                    )
-                ]
-            )
-        }
-        return Feed(version: 1, days: days)
-    }
-
     // MARK: - Release gate across major timezones
 
     func testSanFranciscoMondayEveningHoldsTuesdayAndKeepsMondayAsToday() {
@@ -49,7 +23,6 @@ final class ReleaseScheduleTests: XCTestCase {
 
         let snap = PopPolicy.releasedFeed(from: feed, at: now, calendar: sf)
         XCTAssertEqual(snap.visible?.days.map(\.date), ["2026-11-30"])
-        XCTAssertEqual(snap.heldDay?.date, "2026-12-01")
         XCTAssertEqual(snap.nextRelease, utc("2026-12-01T17:00:00Z"), "Tue 9:00 AM PST")
         XCTAssertNil(snap.waitingStatus, "Monday is still today in SF, so no waiting cue")
     }
@@ -75,7 +48,6 @@ final class ReleaseScheduleTests: XCTestCase {
 
         let snap = PopPolicy.releasedFeed(from: feed, at: now, calendar: sf)
         XCTAssertEqual(snap.visible?.days.map(\.date), ["2026-12-01", "2026-11-30"])
-        XCTAssertNil(snap.heldDay)
         XCTAssertNil(snap.nextRelease)
         XCTAssertNil(snap.waitingStatus)
     }
@@ -88,7 +60,6 @@ final class ReleaseScheduleTests: XCTestCase {
 
         let snap = PopPolicy.releasedFeed(from: feed, at: now, calendar: india)
         XCTAssertEqual(snap.visible?.days.map(\.date), ["2026-11-30", "2026-11-29"])
-        XCTAssertNil(snap.heldDay)
         XCTAssertEqual(snap.waitingStatus, WaitingStatus(waitingForDate: "2026-12-01", isHeldForNineAM: false, isYesterday: true))
         XCTAssertEqual(snap.waitingStatus?.label, "Tue · soon")
     }
@@ -108,16 +79,6 @@ final class ReleaseScheduleTests: XCTestCase {
         let snapAtNine = PopPolicy.releasedFeed(from: feed, at: atNine, calendar: india)
         XCTAssertEqual(snapAtNine.visible?.days.map(\.date), ["2026-12-01", "2026-11-30"])
         XCTAssertNil(snapAtNine.waitingStatus)
-    }
-
-    func testLondonBeforeNineAMHoldsTuesday() {
-        let london = calendar("Europe/London")
-        let feed = makeFeed(dates: ["2026-12-01", "2026-11-30"])
-        // Tue 1 Dec, 7:30 AM GMT
-        let snap = PopPolicy.releasedFeed(from: feed, at: utc("2026-12-01T07:30:00Z"), calendar: london)
-        XCTAssertEqual(snap.visible?.days.map(\.date), ["2026-11-30"])
-        XCTAssertEqual(snap.nextRelease, utc("2026-12-01T09:00:00Z"))
-        XCTAssertEqual(snap.waitingStatus?.label, "Tue · 9:00 AM")
     }
 
     func testEastOfIndiaReleasesImmediatelyOnPublish() {

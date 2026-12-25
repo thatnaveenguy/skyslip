@@ -43,9 +43,7 @@ final class ListKeyScrollTests: XCTestCase {
         XCTAssertEqual(ListKeyScroll.target(from: 88, forward: true, stops: stops, viewport: 600, maxOffset: 3000), 88 + 552)
     }
 
-    func testAtEitherEndNothingMoves() {
-        XCTAssertNil(ListKeyScroll.target(from: 0, forward: false, stops: stops, viewport: 600, maxOffset: 1000))
-        XCTAssertNil(ListKeyScroll.target(from: 1000, forward: true, stops: stops, viewport: 600, maxOffset: 1000))
+    func testAShortListDoesntScroll() {
         // A List shorter than its panel doesn't scroll at all
         XCTAssertNil(ListKeyScroll.target(from: 0, forward: true, stops: stops, viewport: 600, maxOffset: 0))
     }

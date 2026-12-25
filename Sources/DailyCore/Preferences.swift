@@ -1,13 +1,13 @@
 import Foundation
 
-/// List or Cards. The choice is remembered, like `daily-view` on the blog.
-public enum ViewMode: String, CaseIterable, Sendable {
+/// List or Cards. The choice is remembered.
+public enum ViewMode: String, Sendable {
     case list, cards
 }
 
 /// Where the app lives: in the notch (or top-centre without one), or as a
 /// menu bar icon when another app occupies the notch.
-public enum Placement: String, CaseIterable, Sendable {
+public enum Placement: String, Sendable {
     case notch, menuBar
 }
 

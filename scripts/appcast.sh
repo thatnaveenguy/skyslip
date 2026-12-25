@@ -24,7 +24,7 @@ SIGN_UPDATE=.build/artifacts/sparkle/Sparkle/bin/sign_update
 # Prints: sparkle:edSignature="…" length="…"
 SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
 
-# The version's lines from WHATS_NEW.md, which "Check for Updates…" shows
+# The version's lines from WHATS_NEW.md, which "Check for updates…" shows
 # above its Install button. Versions without notes show the link alone.
 NOTES="$(scripts/whats-new.sh notes "$VERSION")"
 DESCRIPTION=""

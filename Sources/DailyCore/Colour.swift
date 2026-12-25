@@ -27,7 +27,7 @@ public struct RGB: Equatable, Sendable {
         return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
     }
 
-    /// The blog's dark-mode poster colour: `color-mix(in oklab, <colour> 86%, #000)`.
+    /// Mixed with black, as CSS `color-mix(in oklab, <colour> <amount>, #000)` does.
     /// Black is the origin in OKLab, so mixing towards it scales L, a and b.
     public func mixedWithBlack(keeping amount: Double) -> RGB {
         var lab = OKLab(self)
@@ -48,22 +48,27 @@ public struct RGB: Equatable, Sendable {
         return RGB(r: clip(rgb.r), g: clip(rgb.g), b: clip(rgb.b))
     }
 
-    /// The share kept in dark mode (`--daily-fm` in the blog's index.css).
+    /// A section's colour bright enough to read on its own dark posters: at
+    /// OKLCH lightness 0.82, a little more saturated.
+    public var highlight: RGB { withLightness(0.82, chromaScale: 1.15) }
+
+    /// The share of a shade a poster keeps when it's darkened.
     public static let darkModeMix = 0.86
 
     /// WCAG relative luminance: 0 for black, 1 for white.
     public var luminance: Double {
-        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
     }
 }
+
+/// An sRGB channel with its gamma taken off.
+private func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
 
 /// OKLab, for mixing colours the way CSS `color-mix(in oklab, …)` does.
 struct OKLab {
     var l: Double, a: Double, b: Double
 
     init(_ c: RGB) {
-        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
         let r = linear(c.r), g = linear(c.g), b = linear(c.b)
         let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)

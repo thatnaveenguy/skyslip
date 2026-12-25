@@ -7,46 +7,39 @@ import Foundation
 /// fainter, so the two still read apart. Below `floor` the hook is cut instead
 /// (`cuts(hookLines:)`), with "Show full story" opening the rest.
 public struct StoryType: Equatable, Sendable {
-    public enum Weight: Equatable, Sendable { case medium, semibold }
-
     public let titleSize: Double
     /// The size `code` runs in the headline are set at.
     public let codeSize: Double
-    public let weight: Weight
     /// The headline's `.kerning`.
     public let tracking: Double
-    /// The headline's `.lineSpacing`.
-    public let leading: Double
     public let gistSize: Double
     /// Between the headline, the hook and the links row.
     public let spacing: Double
     /// The hook's ink opacity on a dark poster (a light one draws it at full ink).
     public let gistOpacity: Double
 
-    public init(titleSize: Double, codeSize: Double, weight: Weight, tracking: Double, leading: Double,
+    public init(titleSize: Double, codeSize: Double, tracking: Double,
                 gistSize: Double, spacing: Double, gistOpacity: Double = 0.88) {
         self.titleSize = titleSize
         self.codeSize = codeSize
-        self.weight = weight
         self.tracking = tracking
-        self.leading = leading
         self.gistSize = gistSize
         self.spacing = spacing
         self.gistOpacity = gistOpacity
     }
 
     /// A 21pt headline over a 16pt hook.
-    public static let standard = StoryType(titleSize: 21, codeSize: 19, weight: .semibold, tracking: -0.4, leading: 2.5, gistSize: 16, spacing: 12)
+    public static let standard = StoryType(titleSize: 21, codeSize: 19, tracking: -0.4, gistSize: 16, spacing: 12)
     /// A headline of 181–300 characters: 18pt over 15.5pt.
-    public static let compact = StoryType(titleSize: 18, codeSize: 16.5, weight: .semibold, tracking: -0.3, leading: 2.5, gistSize: 15.5, spacing: 11)
+    public static let compact = StoryType(titleSize: 18, codeSize: 16.5, tracking: -0.3, gistSize: 15.5, spacing: 11)
     /// The smallest step, and a headline over 300 characters' own size: 15.5pt
     /// Semibold over a 14pt hook at 74%, set 13pt apart.
-    public static let floor = StoryType(titleSize: 15.5, codeSize: 14.5, weight: .semibold, tracking: -0.2, leading: 2.5, gistSize: 14, spacing: 13, gistOpacity: 0.74)
+    public static let floor = StoryType(titleSize: 15.5, codeSize: 14.5, tracking: -0.2, gistSize: 14, spacing: 13, gistOpacity: 0.74)
 
     /// The steps below a card's own size, largest first, ending at `floor`.
     public static let smaller: [StoryType] = [
-        StoryType(titleSize: 17.5, codeSize: 16, weight: .semibold, tracking: -0.3, leading: 2.5, gistSize: 15, spacing: 13, gistOpacity: 0.78),
-        StoryType(titleSize: 16.5, codeSize: 15, weight: .semibold, tracking: -0.25, leading: 2.5, gistSize: 14.5, spacing: 13, gistOpacity: 0.76),
+        StoryType(titleSize: 17.5, codeSize: 16, tracking: -0.3, gistSize: 15, spacing: 13, gistOpacity: 0.78),
+        StoryType(titleSize: 16.5, codeSize: 15, tracking: -0.25, gistSize: 14.5, spacing: 13, gistOpacity: 0.76),
         floor,
     ]
 

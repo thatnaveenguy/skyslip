@@ -9,7 +9,7 @@ struct NotchRootView: View {
     @ObservedObject var model: NotchModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The mode on screen before the latest change, to tell opening from closing.
-    @State private var shownMode: NotchModel.Mode?
+    @State private var shownMode: NotchMode?
 
     var body: some View {
         Group {
@@ -31,7 +31,7 @@ struct NotchRootView: View {
         .opacity(model.placement == .notch && model.isHiddenSettled ? 0 : 1)
         .onChange(of: model.mode, initial: true) { _, mode in shownMode = mode }
         .environment(\.openURL, OpenURLAction { url in
-            model.follow(url)
+            model.open(url)
             return .handled
         })
         .contextMenu { NotchMenu(model: model) }
@@ -497,7 +497,7 @@ struct DailyList: View {
         }
     }
 
-    private var text: TextSizing { TextSizing(model.textSize) }
+    private var text: TextSize { model.textSize }
 
     /// What `content` is built from here: the rows observe the rest (hover,
     /// copied, press) themselves.
@@ -565,45 +565,33 @@ struct DailyList: View {
                 }
                 .padding(.bottom, 16)
 
-                let firstNumbers = Self.firstIndices(of: day.sections)
                 ForEach(Array(day.sections.enumerated()), id: \.element.id) { sectionIndex, section in
-                    Section {
-                        // IDs must be unique across the whole stack, not just the section,
-                        // or SwiftUI draws only one of two rows that share one.
-                        ForEach(section.items.indices.map { ("\(section.heading)-\($0)", $0, section.items[$0]) }, id: \.0) { _, index, item in
-                            // 32pt between posts, and 45pt from a post to the
-                            // next section's label, as on the blog
-                            ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize),
-                                    shortcut: ListShortcut.number(forItemAt: firstNumbers[sectionIndex] + index))
-                                .padding(.bottom, text.spacing(32))
-                        }
-                    } header: {
-                        Text(section.heading.uppercased()).kerning(0.6)
-                            .font(Theme.body(12, .semibold))
-                            .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 13)
-                            .padding(.bottom, 14)
-                            // Where ↑ and ↓ bring the section's first item to, label and all
-                            .background {
-                                GeometryReader { proxy in
-                                    Color.clear.preference(key: ListLabelTopsKey.self, value: [section.heading: proxy.frame(in: .named(ListItemFramesKey.space)).minY])
-                                }
+                    Text(section.heading.uppercased()).kerning(0.6)
+                        .font(Theme.body(12, .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 13)
+                        .padding(.bottom, 14)
+                        // Where ↑ and ↓ bring the section's first item to, label and all
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: ListLabelTopsKey.self, value: [section.heading: proxy.frame(in: .named(ListItemFramesKey.space)).minY])
                             }
+                        }
+                    let itemsAbove = day.sections.prefix(sectionIndex).reduce(0) { $0 + $1.items.count }
+                    // IDs must be unique across the whole stack, not just the section,
+                    // or SwiftUI draws only one of two rows that share one.
+                    ForEach(section.items.indices.map { ("\(section.heading)-\($0)", $0, section.items[$0]) }, id: \.0) { _, index, item in
+                        // 32pt between posts, and 45pt from a post to the
+                        // next section's label, as on the blog
+                        ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize),
+                                shortcut: ListShortcut.number(forItemAt: itemsAbove + index))
+                            .padding(.bottom, text.spacing(32))
                     }
                 }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
-    }
-
-    /// Where each section's first item sits in the day, from 0, in page order.
-    private static func firstIndices(of sections: [Feed.Section]) -> [Int] {
-        var next = 0
-        return sections.map { section in
-            defer { next += section.items.count }
-            return next
-        }
     }
 }
 
@@ -624,18 +612,11 @@ struct DailyList: View {
 /// or more, and SwiftUI calls `updateNSView` for every change to the views
 /// around it, the List | Cards switch and the pointer moving onto a row among them.
 struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable {
-    let content: Content
     let contentKey: Key
-    var onPointer: ((CGPoint?) -> Void)?
+    let onPointer: (CGPoint?) -> Void
     /// Hears the scroll view once it's made, for scrolling it from the keyboard.
-    var onMake: ((NSScrollView) -> Void)?
-
-    init(contentKey: Key, onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
-        self.contentKey = contentKey
-        self.onPointer = onPointer
-        self.onMake = onMake
-        self.content = content()
-    }
+    let onMake: (NSScrollView) -> Void
+    @ViewBuilder let content: Content
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -667,16 +648,16 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         // right for that width. Follow the width when the panel resizes.
         scroll.contentView.postsFrameChangedNotifications = true
         // Scrolling moves the content under a resting pointer
-        scroll.contentView.postsBoundsChangedNotifications = onPointer != nil
+        scroll.contentView.postsBoundsChangedNotifications = true
         context.coordinator.observe(scroll)
-        onMake?(scroll)
+        onMake(scroll)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        // The environment is handed down whole; these are the parts that can
-        // change while the List is up.
-        let key = ContentKey(content: contentKey, reduceMotion: context.environment.accessibilityReduceMotion, colorScheme: context.environment.colorScheme)
+        // The environment is handed down whole; Reduce Motion is the part that
+        // can change what's drawn while the List is up.
+        let key = ContentKey(content: contentKey, reduceMotion: context.environment.accessibilityReduceMotion)
         guard key != context.coordinator.contentKey else { return }
         context.coordinator.contentKey = key
         context.coordinator.content = AnyView(content.environment(\.self, context.environment))
@@ -686,7 +667,6 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
     struct ContentKey: Equatable {
         var content: Key
         var reduceMotion: Bool
-        var colorScheme: ColorScheme
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -710,7 +690,6 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
                     self.update(scroll)
                 }
             }
-            guard scroll.contentView.postsBoundsChangedNotifications else { return }
             scrollObserver = NotificationCenter.default.addObserver(
                 forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
             ) { [weak scroll] _ in
@@ -780,7 +759,7 @@ struct ItemRow: View {
             if item.isPrompt {
                 promptBlock
             } else {
-                storyRow
+                leadRow
             }
         }
         .background {
@@ -816,14 +795,15 @@ struct ItemRow: View {
             }
     }
 
-    private var storyRow: some View {
+    /// The dot and the paragraph: a story, or a prompt's lead-in line.
+    private var leadRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle()
                 .fill(Theme.dark(colour))
                 .frame(width: 6, height: 6)
                 .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
                 .overlay(alignment: .trailing) { shortcutBadge }
-            withPostCopy(lineSpacing: sizes.lineSpacing)
+            withPostCopy(lineSpacing: item.isPrompt ? sizes.promptLineSpacing : sizes.lineSpacing)
         }
         .contentShape(Rectangle())
         .onTapGesture { model.open(item.url) }
@@ -832,18 +812,7 @@ struct ItemRow: View {
 
     private var promptBlock: some View {
         VStack(alignment: .leading, spacing: sizes.promptGap) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle()
-                    .fill(Theme.dark(colour))
-                    .frame(width: 6, height: 6)
-                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
-                    .overlay(alignment: .trailing) { shortcutBadge }
-                withPostCopy(lineSpacing: sizes.promptLineSpacing)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { model.open(item.url) }
-            .dimsWhilePressed(model: model, item: item)
-
+            leadRow
             promptPanel
                 .padding(.leading, 16)
         }
@@ -870,7 +839,7 @@ struct ItemRow: View {
                         PostCopyIcon(model: model, hover: model.listHover, item: item, sizes: sizes)
                             // Level with the last line's lowercase letters, centred on the room kept for it
                             .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + sizes.source * 0.3 }
-                            .offset(x: slotMidX - Self.iconTarget / 2)
+                            .offset(x: slotMidX - CopyIcon.target / 2)
                     }
                 }
         } else {
@@ -909,30 +878,13 @@ struct ItemRow: View {
                         if isOpen {
                             text
                         } else {
-                            // Down to the last line shown's descenders, as on the card
-                            let lines = CGFloat(WrapWidths.linesShown(prompt, size: size, width: width, limit: PromptType.maxLines))
-                            text
-                                .frame(height: ceil(lines * WrapWidths.naturalLineHeight(size: size) + (lines - 0.5) * spacing), alignment: .top)
-                                .clipped()
-                                .mask(
-                                    VStack(spacing: 0) {
-                                        Color.black
-                                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                            .frame(height: 40)
-                                    }
-                                )
+                            text.folded(lines: WrapWidths.linesShown(prompt, size: size, width: width, limit: PromptType.maxLines),
+                                        lineHeight: WrapWidths.naturalLineHeight(size: size), spacing: spacing, fade: 40)
                         }
                     }
                     .frame(width: width, alignment: .leading)
-                    Button { model.toggleListPrompt(item.title) } label: {
-                        Text(isOpen ? "Show less" : "Show full prompt")
-                            .font(Theme.body(13, .semibold))
-                            .foregroundStyle(Color(RGB(hex: colour).withLightness(0.82, chromaScale: 1.15)))
-                            .frame(height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(isOpen ? "Fold the prompt" : "Show the whole prompt")
+                    ShowFullButton(title: isOpen ? "Show less" : "Show full prompt", help: isOpen ? "Fold the prompt" : "Show the whole prompt",
+                                   colour: Color(RGB(hex: colour).highlight)) { model.toggleListPrompt(item.title) }
                     .padding(.top, 4)
                     .padding(.bottom, -6)
                 } else {
@@ -969,12 +921,7 @@ struct ItemRow: View {
     private var promptCopyIcon: some View {
         let copied = model.isCopied(item, .prompt)
         return Button { model.copyPrompt(item) } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .copySwap(copied)
-                .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
-                .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
-                .frame(width: Self.iconTarget, height: Self.iconTarget)
-                .contentShape(Rectangle())
+            CopyIcon(copied: copied, size: sizes.copyIcon, colour: copied ? Theme.copiedGreen : Theme.muted)
         }
         .buttonStyle(.plain)
         .dragsOut(item, text: item.promptText, model: model, from: "list prompt copy icon")
@@ -989,7 +936,6 @@ struct ItemRow: View {
     }
 
     private static let panelInset: CGFloat = 14
-    fileprivate static let iconTarget: CGFloat = 30
 
     /// The prompt's summary, semibold and tracked like a story's headline, then
     /// "@handle ↗" and the links.
@@ -1069,12 +1015,7 @@ private struct PostCopyIcon: View {
         let copied = model.isCopied(item, .post)
         let shown = copied || hover.item == item.title
         return Button { model.copyPost(item) } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .copySwap(copied)
-                .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
-                .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
-                .frame(width: ItemRow.iconTarget, height: ItemRow.iconTarget)
-                .contentShape(Rectangle())
+            CopyIcon(copied: copied, size: sizes.copyIcon, colour: copied ? Theme.copiedGreen : Theme.muted)
         }
         .buttonStyle(.plain)
         .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
@@ -1311,25 +1252,11 @@ struct ItemSizes: Hashable {
     /// These sizes at a text size: the type and its spacing step down together,
     /// in the same column.
     func scaled(_ size: TextSize) -> ItemSizes {
-        let t = TextSizing(size)
-        return ItemSizes(text: t.points(text), lineSpacing: t.spacing(lineSpacing), source: t.points(source), code: t.points(code),
-                         bulletLift: t.spacing(bulletLift), promptGist: t.points(promptGist), prompt: t.points(prompt),
-                         promptCode: t.points(promptCode), promptLineSpacing: t.spacing(promptLineSpacing),
-                         promptGap: t.spacing(promptGap), column: column, copyIcon: t.points(copyIcon))
+        ItemSizes(text: size.points(text), lineSpacing: size.spacing(lineSpacing), source: size.points(source), code: size.points(code),
+                  bulletLift: size.spacing(bulletLift), promptGist: size.points(promptGist), prompt: size.points(prompt),
+                  promptCode: size.points(promptCode), promptLineSpacing: size.spacing(promptLineSpacing),
+                  promptGap: size.spacing(promptGap), column: column, copyIcon: size.points(copyIcon))
     }
-}
-
-/// `TextSize` in points, for the views.
-struct TextSizing {
-    let size: TextSize
-
-    init(_ size: TextSize) { self.size = size }
-
-    /// Type set at `large` points at Large.
-    func points(_ large: CGFloat) -> CGFloat { CGFloat(size.points(Double(large))) }
-
-    /// A gap or line spacing that goes with that type.
-    func spacing(_ large: CGFloat) -> CGFloat { CGFloat(size.spacing(Double(large))) }
 }
 
 /// Text with `backticks` shown as code, the one formatting Daily allows.
@@ -1350,17 +1277,12 @@ func styled(_ text: String, font: Font, code: Font) -> AttributedString {
 enum WrapWidths {
     private static var cache: [String: CGFloat] = [:]
 
-    /// A headline in the system font at `size` and `weight`, balanced.
-    static func headline(_ text: String, size: CGFloat, codeSize: CGFloat, weight: Font.Weight, kerning: CGFloat, maxWidth: CGFloat) -> CGFloat {
-        let nsWeight: NSFont.Weight = switch weight {
-            case .medium: .medium
-            case .semibold: .semibold
-            default: .bold
-        }
-        return cached("h|\(size)|\(codeSize)|\(nsWeight.rawValue)|\(kerning)|\(maxWidth)|\(text)") {
+    /// A headline in the semibold system font at `size`, balanced.
+    static func headline(_ text: String, size: CGFloat, codeSize: CGFloat, kerning: CGFloat, maxWidth: CGFloat) -> CGFloat {
+        cached("h|\(size)|\(codeSize)|\(kerning)|\(maxWidth)|\(text)") {
             TextWrap(text,
-                     font: NSFont.systemFont(ofSize: size, weight: nsWeight),
-                     code: NSFont.monospacedSystemFont(ofSize: codeSize, weight: nsWeight),
+                     font: NSFont.systemFont(ofSize: size, weight: .semibold),
+                     code: NSFont.monospacedSystemFont(ofSize: codeSize, weight: .semibold),
                      kerning: kerning)
                 .balancedWidth(maxWidth: maxWidth)
         }
@@ -1369,10 +1291,7 @@ enum WrapWidths {
     /// A gist in the regular system font at `size`, kept from ending on one word.
     static func gist(_ text: String, size: CGFloat, maxWidth: CGFloat) -> CGFloat {
         cached("g|\(size)|\(maxWidth)|\(text)") {
-            TextWrap(text,
-                     font: NSFont.systemFont(ofSize: size),
-                     code: NSFont.monospacedSystemFont(ofSize: size - 1, weight: .regular))
-                .prettyWidth(maxWidth: maxWidth)
+            body(text, size: size).prettyWidth(maxWidth: maxWidth)
         }
     }
 
@@ -1549,8 +1468,6 @@ struct Poster: View {
             case .dragging(let y), .moved(let y): y
             }
         }
-
-        var isPressing: Bool { self == .pressing }
     }
 
     @State private var drag: DragState = .idle
@@ -1623,8 +1540,8 @@ struct Poster: View {
         .onPreferenceChange(PromptFrameKey.self) { promptFrame = $0 }
         // Pressed, the card gives a little, so a click that opens the post is
         // felt before the post opens. It's back to full size once it drags.
-        .scaleEffect(drag.isPressing ? 0.98 : 1)
-        .animation(.press, value: drag.isPressing)
+        .scaleEffect(drag == .pressing ? 0.98 : 1)
+        .animation(.press, value: drag == .pressing)
         .offset(y: drag.offset)
         .opacity(model.draggedItem == card.item ? DragOutLook.sourceOpacity : 1)
         .animation(.easeOut(duration: 0.15), value: model.draggedItem == card.item)
@@ -1705,25 +1622,25 @@ struct Poster: View {
     /// SwiftUI's line height at its size). `crowded` hides the card's big number.
     private func storyStack(ink: Color, type: StoryType, cut: Int?, cutLineHeight: CGFloat, crowded: Bool) -> some View {
         let textWidth = Self.size.width - 2 * Self.padding
-        let weight = type.weight.font
         return VStack(alignment: .leading, spacing: 0) {
             headerRow
                 .layoutPriority(2)
             Spacer(minLength: StoryType.gap)
             VStack(alignment: .leading, spacing: type.spacing) {
                 Text(styled(card.item.title,
-                            font: Theme.body(type.titleSize, weight),
-                            code: .system(size: type.codeSize, weight: weight, design: .monospaced)))
+                            font: Theme.body(type.titleSize, .semibold),
+                            code: .system(size: type.codeSize, weight: .semibold, design: .monospaced)))
                     .kerning(type.tracking)
-                    .lineSpacing(type.leading)
+                    .lineSpacing(2.5)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: WrapWidths.headline(card.item.title, size: type.titleSize, codeSize: type.codeSize, weight: weight,
+                    .frame(width: WrapWidths.headline(card.item.title, size: type.titleSize, codeSize: type.codeSize,
                                                       kerning: type.tracking, maxWidth: textWidth),
                            alignment: .leading)
                 if let gist = card.item.gist {
                     gistText(gist, ink: ink, size: type.gistSize, width: textWidth, cut: cut, lineHeight: cutLineHeight, opacity: type.gistOpacity)
                 }
                 sourceRow(ink: ink)
+                    .padding(.top, 6)
             }
             Spacer(minLength: StoryType.gap)
         }
@@ -1740,32 +1657,14 @@ struct Poster: View {
             .lineSpacing(5)
             .fixedSize(horizontal: false, vertical: true)
         if let cut {
-            // Down to the last line shown's descenders, short of the next line's tops.
-            let lines = CGFloat(cut)
-            let height = ceil(lines * lineHeight + (lines - 0.5) * 5)
             VStack(alignment: .leading, spacing: 0) {
                 text
                     .frame(width: width, alignment: .leading)
-                    .frame(height: height, alignment: .top)
-                    .clipped()
-                    .mask(
-                        VStack(spacing: 0) {
-                            Color.black
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 30)
-                        }
-                    )
-                Button { model.openSheet() } label: {
-                    Text("Show full story")
-                        .font(Theme.body(13, .semibold))
-                        .foregroundStyle(card.section.hasDarkInk ? ink : Color(card.section.highlight))
-                        .frame(height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 2)
-                .padding(.bottom, -6)
-                .help("Show the whole story")
+                    .folded(lines: cut, lineHeight: lineHeight, spacing: 5, fade: 30)
+                ShowFullButton(title: "Show full story", help: "Show the whole story",
+                               colour: card.section.hasDarkInk ? ink : Color(card.section.highlight)) { model.openSheet() }
+                    .padding(.top, 2)
+                    .padding(.bottom, -6)
             }
         } else {
             text.frame(width: WrapWidths.gist(gist, size: size, maxWidth: width), alignment: .leading)
@@ -1805,37 +1704,12 @@ struct Poster: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: 12) {
-            sheetHeader(card.section.heading, ink: ink)
+            SheetHeader(title: card.section.heading, titleColour: ink.opacity(0.66), closeColour: ink, close: model.closeSheet)
             sheetScroller(story)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.horizontal, Self.padding)
-        .padding(.top, 18)
-        .padding(.bottom, 18)
-    }
-
-    /// A sheet's title, where the card's header row was, and its × at the end.
-    private func sheetHeader(_ title: String, ink: Color) -> some View {
-        HStack {
-            Text(title.uppercased())
-                .font(Theme.heading(10, .semibold))
-                .kerning(0.8)
-                .foregroundStyle(ink.opacity(0.66))
-            Spacer()
-            Button { model.closeSheet() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(ink)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
-        }
-        .frame(height: 12)
+        .padding(.vertical, 18)
     }
 
     /// A sheet's text, scrolling. Scrolling it doesn't page cards: the pager
@@ -1853,7 +1727,6 @@ struct Poster: View {
                 content.padding(.trailing, 8)
             }
             .padding(.trailing, -8)
-            .scrollIndicators(.automatic)
         }
     }
 
@@ -1925,7 +1798,7 @@ struct Poster: View {
                     .kerning(kerning)
                     .lineSpacing(metrics.headlineSpacings[index])
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: WrapWidths.headline(gist, size: size, codeSize: size - 1, weight: .semibold,
+                    .frame(width: WrapWidths.headline(gist, size: size, codeSize: size - 1,
                                                       kerning: kerning, maxWidth: textWidth),
                            alignment: .leading)
                     .padding(.bottom, metrics.headlineGap)
@@ -1938,12 +1811,8 @@ struct Poster: View {
                     }
                 )
 
-            HStack(alignment: .center, spacing: 12) {
-                attributionLinks(ink: ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                copyButton(ink: ink)
-            }
-            .padding(.top, 12)
+            sourceRow(ink: ink)
+                .padding(.top, 12)
 
             Spacer(minLength: 12)
         }
@@ -1967,32 +1836,13 @@ struct Poster: View {
             .frame(width: textWidth, alignment: .leading)
         return VStack(alignment: .leading, spacing: 0) {
             if isCut {
-                // Down to the last line shown's descenders, short of the next
-                // line's tops. That's the 7th, unless the cut falls on a blank
+                // The last line shown is the 7th, unless the cut falls on a blank
                 // line between paragraphs: then the one with words above it.
-                let lines = CGFloat(WrapWidths.linesShown(quotedPrompt, size: size, width: width, limit: limit))
-                let height = ceil(lines * metrics.promptLineHeight + (lines - 0.5) * spacing)
-                text
-                    .frame(height: height, alignment: .top)
-                    .clipped()
-                    .mask(
-                        VStack(spacing: 0) {
-                            Color.black
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 40)
-                        }
-                    )
-                Button { model.openSheet() } label: {
-                    Text("Show full prompt")
-                        .font(Theme.body(13, .semibold))
-                        .foregroundStyle(Color(card.section.highlight))
-                        .frame(height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
-                .padding(.bottom, -4)
-                .help("Show the whole prompt")
+                text.folded(lines: WrapWidths.linesShown(quotedPrompt, size: size, width: width, limit: limit),
+                            lineHeight: metrics.promptLineHeight, spacing: spacing, fade: 40)
+                ShowFullButton(title: "Show full prompt", help: "Show the whole prompt", colour: Color(card.section.highlight)) { model.openSheet() }
+                    .padding(.top, 6)
+                    .padding(.bottom, -4)
             } else {
                 text
             }
@@ -2011,7 +1861,7 @@ struct Poster: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: 12) {
-            sheetHeader("Prompt", ink: ink)
+            SheetHeader(title: "Prompt", titleColour: ink.opacity(0.66), closeColour: ink, close: model.closeSheet)
             sheetScroller(text)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
@@ -2033,8 +1883,7 @@ struct Poster: View {
             .accessibilityLabel(copied ? "Copied" : "Copy prompt")
         }
         .padding(.horizontal, Self.padding)
-        .padding(.top, 18)
-        .padding(.bottom, 18)
+        .padding(.vertical, 18)
     }
 
     /// "@handle  link ↗  link ↗", the items set apart by space rather than dots.
@@ -2083,15 +1932,13 @@ struct Poster: View {
         .foregroundStyle(ink.opacity(card.section.hasDarkInk ? 1 : 0.76))
     }
 
-    /// A story's "@handle  link ↗" row, with its Copy icon at the end, as on
-    /// a prompt card.
+    /// A card's "@handle  link ↗" row, with its Copy icon at the end.
     private func sourceRow(ink: Color) -> some View {
         HStack(alignment: .center, spacing: 12) {
             attributionLinks(ink: ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
             copyButton(ink: ink)
         }
-        .padding(.top, 6)
     }
 
     /// Icon only, at the end of the handle's row, always shown. It copies the
@@ -2104,12 +1951,7 @@ struct Poster: View {
         let isPrompt = card.item.isPrompt
         let copied = model.isCopied(card.item, .post) || (isPrompt && model.isCopied(card.item, .prompt))
         return Button { model.copyPost(card.item) } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .copySwap(copied)
-                .font(.system(size: 13, weight: copied ? .bold : .medium))
-                .foregroundStyle(ink.opacity(0.85))
-                .frame(width: 30, height: 30)
-                .contentShape(Rectangle())
+            CopyIcon(copied: copied, size: 13, colour: ink.opacity(0.85))
         }
         .buttonStyle(.plain)
         .dragsOut(card.item, text: card.item.copyText, model: model, from: "cards copy icon")
@@ -2344,16 +2186,6 @@ extension View {
     }
 }
 
-
-extension StoryType.Weight {
-    var font: Font.Weight {
-        switch self {
-        case .medium: .medium
-        case .semibold: .semibold
-        }
-    }
-}
-
 /// "+3 more": the links that didn't fit on a card's row, as a menu at the
 /// pointer. A menu pops up over the non-activating panel without taking focus
 /// from the app in front.
@@ -2392,4 +2224,89 @@ enum LinksMenu {
 private struct CrowdedKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+extension View {
+    /// Text cut at `lines` lines under a fade: down to the last one's
+    /// descenders, short of the next line's tops.
+    func folded(lines: Int, lineHeight: CGFloat, spacing: CGFloat, fade: CGFloat) -> some View {
+        let lines = CGFloat(lines)
+        return frame(height: ceil(lines * lineHeight + (lines - 0.5) * spacing), alignment: .top)
+            .clipped()
+            .mask(
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: fade)
+                }
+            )
+    }
+}
+
+/// "Show full prompt" or "Show full story", under folded text.
+struct ShowFullButton: View {
+    let title: String
+    let help: String
+    let colour: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body(13, .semibold))
+                .foregroundStyle(colour)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+/// The label of a Copy icon's button: the icon, or a tick once it's copied.
+struct CopyIcon: View {
+    static let target: CGFloat = 30
+    let copied: Bool
+    let size: CGFloat
+    let colour: Color
+
+    var body: some View {
+        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+            .copySwap(copied)
+            .font(.system(size: size, weight: copied ? .bold : .medium))
+            .foregroundStyle(colour)
+            .frame(width: Self.target, height: Self.target)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A sheet's title and the × at its end, on a card's sheet or What's New.
+struct SheetHeader: View {
+    let title: String
+    let titleColour: Color
+    let closeColour: Color
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title.uppercased())
+                .font(Theme.heading(10, .semibold))
+                .kerning(0.8)
+                .foregroundStyle(titleColour)
+            Spacer()
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(closeColour)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -9)
+            .padding(.trailing, -8)
+            .help("Close (Esc)")
+            .accessibilityLabel("Close")
+        }
+        .frame(height: 12)
+    }
 }

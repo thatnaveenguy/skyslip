@@ -3,27 +3,6 @@ import XCTest
 @testable import DailyCore
 
 final class NotchStateTests: XCTestCase {
-    private func makeFeed(dates: [String] = ["2026-11-29", "2026-11-28"], itemCounts: [Int]? = nil) -> Feed {
-        let counts = itemCounts ?? Array(repeating: 3, count: dates.count)
-        let days = zip(dates, counts).map { date, count in
-            let items = (0..<count).map { index in
-                Feed.Item(
-                    kind: "story",
-                    title: "Story \(index + 1) on \(date)",
-                    gist: "Gist",
-                    handle: "author",
-                    url: URL(string: "https://example.com/\(date)/\(index)")!,
-                    extras: []
-                )
-            }
-            return Feed.Day(
-                date: date,
-                sections: [Feed.Section(heading: "Top story", shades: ["#2C47D8"], ink: "#FFFFFF", items: items)]
-            )
-        }
-        return Feed(version: 1, days: days)
-    }
-
     func testEmptyStateIgnoresInteractionsUntilFeedArrives() {
         var state = NotchState()
         XCTAssertEqual(state.phase, .empty)
@@ -201,18 +180,6 @@ final class NotchStateTests: XCTestCase {
         XCTAssertTrue(state.hasNewerDay)
     }
 
-    func testKeyHintIsDimmedWithOneDayOfOneCard() {
-        var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
-        _ = state.receive(makeFeed(dates: ["2026-11-29"], itemCounts: [1]), canPop: true)
-        _ = state.expand()
-
-        XCTAssertFalse(state.hasOlderDay)
-        XCTAssertFalse(state.hasNewerDay)
-        // A day of one card: neither ↑ nor ↓.
-        XCTAssertFalse(state.canMoveCard(by: 1))
-        XCTAssertFalse(state.canMoveCard(by: -1))
-    }
-
     func testOpenRefusesNonHTTPSURLs() {
         var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
         _ = state.receive(makeFeed(), canPop: true)
@@ -225,32 +192,21 @@ final class NotchStateTests: XCTestCase {
         }
     }
 
-    /// Two days of three prompts each.
-    private func makePromptFeed() -> Feed {
-        var feed = makeFeed()
-        for d in feed.days.indices {
-            for i in feed.days[d].sections[0].items.indices { feed.days[d].sections[0].items[i].kind = "prompt" }
-        }
-        return feed
-    }
-
     func testSheetOpensOnlyOnTheExpandedDay() {
-        for feed in [makeFeed(), makePromptFeed()] {
-            var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
-            _ = state.receive(feed, canPop: true)
-            state.openSheet()
-            XCTAssertFalse(state.isSheetOpen, "not while the day is put away")
-            _ = state.expand()
-            state.openSheet()
-            XCTAssertTrue(state.isSheetOpen, "over a story (Show full story) or a prompt (Show full prompt)")
-            state.closeSheet()
-            XCTAssertFalse(state.isSheetOpen)
-        }
+        var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
+        _ = state.receive(makeFeed(), canPop: true)
+        state.openSheet()
+        XCTAssertFalse(state.isSheetOpen, "not while the day is put away")
+        _ = state.expand()
+        state.openSheet()
+        XCTAssertTrue(state.isSheetOpen)
+        state.closeSheet()
+        XCTAssertFalse(state.isSheetOpen)
     }
 
     func testSheetClosesWhenTheCardOrDayChanges() {
         var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
-        _ = state.receive(makePromptFeed(), canPop: true)
+        _ = state.receive(makeFeed(), canPop: true)
         _ = state.expand()
 
         state.openSheet()

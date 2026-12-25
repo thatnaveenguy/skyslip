@@ -13,16 +13,9 @@ enum Theme {
     static let unreadDot = Color(hex: "#F06A24")
     static let copiedGreen = Color(hex: "#3FB950")
 
-    /// The blog's headings used to be `"Inter UI", sans-serif` with no font
-    /// shipped, so a Mac without Inter UI showed the browser's sans-serif:
-    /// Helvetica. The pill, the card labels, the card number and the key hints
-    /// are still set that way. The blog ships Inter now, and List has moved to
-    /// the system font (`ItemSizes`), the closest face a Mac has.
-    /// Asked for by name: listing every installed family to look for it took
-    /// 75 to 95 ms, during the first pill's animation.
-    private static let headingFamily: String = {
-        NSFont(name: "Inter UI", size: 12) != nil ? "Inter UI" : "Helvetica"
-    }()
+    /// The pill, the card labels, the card number and the key hints. Everything
+    /// else is in the system font.
+    private static let headingFamily = "Helvetica"
 
     static func heading(_ size: CGFloat, _ weight: Font.Weight) -> Font {
         .custom(headingFamily, size: size).weight(weight)
@@ -38,27 +31,12 @@ enum Theme {
     }
 }
 
-/// True while rendering `--snapshot` PNGs. ImageRenderer draws nothing inside a
-/// ScrollView, so List lays out flat then.
-private struct SnapshotKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-/// A snapshot of the List's end instead of its start, where the prompts are.
-private struct SnapshotListEndKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
-    var isSnapshot: Bool {
-        get { self[SnapshotKey.self] }
-        set { self[SnapshotKey.self] = newValue }
-    }
-
-    var snapshotListEnd: Bool {
-        get { self[SnapshotListEndKey.self] }
-        set { self[SnapshotListEndKey.self] = newValue }
-    }
+    /// True while rendering `--snapshot` PNGs. ImageRenderer draws nothing inside a
+    /// ScrollView, so List lays out flat then.
+    @Entry var isSnapshot = false
+    /// A snapshot of the List's end instead of its start, where the prompts are.
+    @Entry var snapshotListEnd = false
 }
 
 extension Color {

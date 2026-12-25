@@ -8,17 +8,8 @@ import DailyCore
 /// bundle (`CONFIGURATION=debug scripts/bundle.sh`):
 ///
 ///   open build/*.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/shots"
-///   scripts/debug.sh expand | cards | list | next | prev | older | newer | today | collapse | hover | hide | capture | refresh
-///   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time and re-evaluate the 9:00 AM release gate)
-///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:return | key:space | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
-///   scripts/debug.sh cmd:down | cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
-///   scripts/debug.sh text:large | text:medium | text:small   (the menu's List Text Size)
-///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
-///   scripts/debug.sh drag:<x>,<y>,<dy>[,<ms>]   (press, move dy points down (negative is up) over ms, release)
-///   scripts/debug.sh swipe:up | swipe:down | swipe:left | swipe:right | swipe:flick | wheel:up | wheel:down
-///   scripts/debug.sh burst:<command>   (runs the command, capturing the screen around the panel for 0.8 s)
-///   scripts/debug.sh watch:<command>   (runs the command, logging main-thread stalls over 20 ms for 0.8 s)
-///   scripts/debug.sh menu | menu:<item> | menu@<x>,<y>[:<item>] | menu-click@<x>,<y>[:<item>] | about | bug-url
+///
+/// Then `scripts/debug.sh <command>`, which lists the commands.
 ///
 /// `menu` right-clicks the middle of the shape's top, captures the menu that
 /// opens and closes it again. `menu:<item>` types the item's name, as a person
@@ -29,8 +20,6 @@ import DailyCore
 /// with `:<item>` chooses that item: it presses ↓ down to it and Return, as
 /// a person can. `about` opens the About window and captures it.
 /// `bug-url` logs the link *Report a bug…* would open, without opening it.
-///
-///   scripts/debug.sh check-updates | windows | quit
 ///
 /// `check-updates` is the menu's "Check for updates…", and captures Sparkle's
 /// windows every 3 seconds for 30 seconds (its alerts are modal, and block
@@ -68,7 +57,6 @@ final class DebugHooks {
     private let captureDir: URL?
     private var counter = 0
     private var cancellables: Set<AnyCancellable> = []
-    private var observer: NSObjectProtocol?
     private var menuObserver: NSObjectProtocol?
     private var openMenu: NSMenu?
 
@@ -95,7 +83,7 @@ final class DebugHooks {
         captureDir = ProcessInfo.processInfo.environment["DAILY_CAPTURE_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let captureDir { try? FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true) }
 
-        observer = DistributedNotificationCenter.default().addObserver(forName: Self.notification, object: nil, queue: .main) { [weak self] note in
+        DistributedNotificationCenter.default().addObserver(forName: Self.notification, object: nil, queue: .main) { [weak self] note in
             let command = note.object as? String ?? ""
             MainActor.assumeIsolated { self?.run(command) }
         }
@@ -135,7 +123,6 @@ final class DebugHooks {
     private func run(_ command: String) {
         Self.log("\(command)")
         if command.hasPrefix("burst:") {
-            watchStalls()
             burst()
             return run(String(command.dropFirst("burst:".count)))
         }
@@ -165,18 +152,14 @@ final class DebugHooks {
         case let clock where clock.hasPrefix("clock:"): setClock(String(clock.dropFirst(6)))
         case "menu": openAndCaptureMenu()
         case let menu where menu.hasPrefix("menu:"): openAndCaptureMenu(submenu: String(menu.dropFirst(5)))
-        case let menu where menu.hasPrefix("menu@"):
-            // menu@<x>,<y>[:<item>]
-            let rest = menu.dropFirst(5).split(separator: ":", maxSplits: 1).map(String.init)
+        case let menu where menu.hasPrefix("menu@") || menu.hasPrefix("menu-click@"):
+            // menu@<x>,<y>[:<item>] or menu-click@<x>,<y>[:<item>]
+            let click = menu.hasPrefix("menu-click@")
+            let rest = menu.dropFirst(click ? 11 : 5).split(separator: ":", maxSplits: 1).map(String.init)
             let xy = rest[0].split(separator: ",").compactMap { Double($0) }
             guard xy.count == 2 else { Self.log("bad point \(menu)"); break }
-            openAndCaptureMenu(submenu: rest.count > 1 ? rest[1] : nil, at: NSPoint(x: xy[0], y: xy[1]))
-        case let menu where menu.hasPrefix("menu-click@"):
-            // menu-click@<x>,<y>[:<item>]
-            let rest = menu.dropFirst(11).split(separator: ":", maxSplits: 1).map(String.init)
-            let xy = rest[0].split(separator: ",").compactMap { Double($0) }
-            guard xy.count == 2 else { Self.log("bad point \(menu)"); break }
-            openAndCaptureMenu(at: NSPoint(x: xy[0], y: xy[1]), leftClick: true, choose: rest.count > 1 ? rest[1] : nil)
+            let item = rest.count > 1 ? rest[1] : nil
+            openAndCaptureMenu(submenu: click ? nil : item, at: NSPoint(x: xy[0], y: xy[1]), leftClick: click, choose: click ? item : nil)
         case "about": showAndCaptureAbout()
         case "whats-new": model.showWhatsNew()
         case let seen where seen.hasPrefix("whats-new-seen:"):
@@ -215,12 +198,7 @@ final class DebugHooks {
     /// The left ⌘ key pressed alone, or released, as a modifier change. Pressed,
     /// it captures once List's badges have had time to show.
     private func pressCommand(down: Bool) {
-        guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: down ? .command : [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime,
-                                           windowNumber: panel.windowNumber, context: nil, characters: "",
-                                           charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55)
-        else { return Self.log("couldn't make a ⌘ event") }
-        NSApp.postEvent(event, atStart: false)
+        postKey(55, "", type: .flagsChanged, flags: down ? .command : [])
         guard down else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + ListShortcut.revealDelay + 0.3) { [weak self] in
             self?.capture("cmd-held")
@@ -251,12 +229,20 @@ final class DebugHooks {
     }
 
     private func press(_ name: String, isARepeat: Bool = false) {
-        guard let (code, characters) = Self.keyCodes[name],
-              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: name.hasPrefix("cmd-") ? .command : [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime,
+        guard let (code, characters) = Self.keyCodes[name] else { return Self.log("unknown key \(name)") }
+        postKey(code, characters, flags: name.hasPrefix("cmd-") ? .command : [], isARepeat: isARepeat)
+    }
+
+    private func postKey(_ code: UInt16, _ characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = [], isARepeat: Bool = false) {
+        guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: panel.windowNumber, context: nil, characters: characters,
-                                           charactersIgnoringModifiers: characters, isARepeat: isARepeat, keyCode: code)
-        else { return Self.log("unknown key \(name)") }
+                                           charactersIgnoringModifiers: characters, isARepeat: isARepeat, keyCode: code) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    private func postMouse(_ type: NSEvent.EventType, at location: NSPoint) {
+        guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
         NSApp.postEvent(event, atStart: false)
     }
 
@@ -265,14 +251,8 @@ final class DebugHooks {
         let parts = point.split(separator: ",").compactMap { Double($0) }
         guard parts.count == 2 else { return Self.log("click needs x,y") }
         let location = panelPoint(x: parts[0], y: parts[1])
-        let post = { [panel] (type: NSEvent.EventType) in
-            if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                              windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
-                NSApp.postEvent(event, atStart: false)
-            }
-        }
-        post(.leftMouseDown)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { post(.leftMouseUp) }
+        postMouse(.leftMouseDown, at: location)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.postMouse(.leftMouseUp, at: location) }
     }
 
     /// A press at x,y, a move of dy points (down is positive) over ms
@@ -283,20 +263,13 @@ final class DebugHooks {
         let (x, y, dy) = (parts[0], parts[1], parts[2])
         let duration = (parts.count > 3 ? parts[3] : 300) / 1000
         let steps = 12
-        let post = { [panel, weak self] (type: NSEvent.EventType, offset: Double) in
-            guard let location = self?.panelPoint(x: x, y: y + offset) else { return }
-            if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                              windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
-                NSApp.postEvent(event, atStart: false)
-            }
-        }
-        post(.leftMouseDown, 0)
+        postMouse(.leftMouseDown, at: panelPoint(x: x, y: y))
         for step in 1...steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + duration * Double(step) / Double(steps)) {
-                post(.leftMouseDragged, dy * Double(step) / Double(steps))
+                self.postMouse(.leftMouseDragged, at: self.panelPoint(x: x, y: y + dy * Double(step) / Double(steps)))
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.02) { post(.leftMouseUp, dy) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.02) { self.postMouse(.leftMouseUp, at: self.panelPoint(x: x, y: y + dy)) }
     }
 
     /// One trackpad swipe, as macOS sends it: the fingers move for about half a
@@ -358,14 +331,7 @@ final class DebugHooks {
                     // Type-select the item, then → opens its submenu.
                     let keys = submenu.map { (UInt16(0), String($0).lowercased()) } + [(UInt16(124), "\u{F703}")]
                     for (index, (code, characters)) in keys.enumerated() {
-                        let timer = Timer(timeInterval: 0.3 + 0.08 * Double(index), repeats: false) { [panel = self.panel] _ in
-                            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                            windowNumber: panel.windowNumber, context: nil, characters: characters,
-                                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
-                                NSApp.postEvent(event, atStart: false)
-                            }
-                        }
-                        RunLoop.main.add(timer, forMode: .common)
+                        _ = Timer.once(after: 0.3 + 0.08 * Double(index)) { self.postKey(code, characters) }
                     }
                 }
                 // .common, so it fires inside the menu's own event loop.
@@ -378,20 +344,13 @@ final class DebugHooks {
                         } else if let number = menus.first {
                             self?.capture("menu", window: number)
                         }
-                        if let choose, let panel = self?.panel, let menu = self?.openMenu,
+                        if let choose, let menu = self?.openMenu,
                            let index = menu.items.filter({ !$0.isSeparatorItem }).firstIndex(where: { $0.title == choose }) {
                             // ↓ to the item (it skips separators), then Return chooses it.
                             Self.log("menu choose \(choose)")
                             let keys = Array(repeating: (UInt16(125), "\u{F701}"), count: index + 1) + [(UInt16(36), "\r")]
                             for (index, (code, characters)) in keys.enumerated() {
-                                let timer = Timer(timeInterval: 0.08 * Double(index + 1), repeats: false) { _ in
-                                    if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                                    windowNumber: panel.windowNumber, context: nil, characters: characters,
-                                                                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
-                                        NSApp.postEvent(event, atStart: false)
-                                    }
-                                }
-                                RunLoop.main.add(timer, forMode: .common)
+                                _ = Timer.once(after: 0.08 * Double(index + 1)) { self?.postKey(code, characters) }
                             }
                         } else {
                             self?.openMenu?.cancelTracking()
@@ -405,18 +364,11 @@ final class DebugHooks {
         // Points from the shape's top-left; by default, the middle of its top
         let location = point.map { panelPoint(x: $0.x, y: $0.y) } ?? panelPoint(x: shapeFrame().width / 2, y: 12)
         guard leftClick else {
-            if let event = NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                              windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
-                NSApp.postEvent(event, atStart: false)
-            }
+            postMouse(.rightMouseDown, at: location)
             return
         }
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                              windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
-                NSApp.postEvent(event, atStart: false)
-            }
-        }
+        postMouse(.leftMouseDown, at: location)
+        postMouse(.leftMouseUp, at: location)
     }
 
     private func checkForUpdatesAndCapture() {
