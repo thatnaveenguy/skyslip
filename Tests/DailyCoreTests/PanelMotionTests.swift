@@ -53,3 +53,24 @@ final class HoverDwellTests: XCTestCase {
         XCTAssertEqual(dwell.wait(at: 101.5), HoverDwell.delay)
     }
 }
+
+final class HoverWatchTests: XCTestCase {
+    func testItStopsOnceThePointerHasBeenAwayAWhile() {
+        var watch = HoverWatch()
+        for _ in 1..<HoverWatch.limit { XCTAssertTrue(watch.staysOn(atNotch: false)) }
+        XCTAssertFalse(watch.staysOn(atNotch: false))
+    }
+
+    func testComingBackStartsTheCountAgain() {
+        var watch = HoverWatch()
+        for _ in 1..<HoverWatch.limit { _ = watch.staysOn(atNotch: false) }
+        XCTAssertTrue(watch.staysOn(atNotch: true))
+        for _ in 1..<HoverWatch.limit { XCTAssertTrue(watch.staysOn(atNotch: false)) }
+        XCTAssertFalse(watch.staysOn(atNotch: false))
+    }
+
+    func testRestingOnTheNotchNeverStopsIt() {
+        var watch = HoverWatch()
+        for _ in 0..<1000 { XCTAssertTrue(watch.staysOn(atNotch: true)) }
+    }
+}

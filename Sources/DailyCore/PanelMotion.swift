@@ -52,3 +52,22 @@ public struct HoverDwell: Equatable, Sendable {
         leftAt = now
     }
 }
+
+/// How long the app goes on hearing pointer moves once the pointer is off the
+/// notch. Starting to listen costs about as much as a few moves do, so a
+/// pointer going in and out keeps the app listening rather than starting it
+/// each time. Counted in moves, not seconds: a pointer at rest costs nothing.
+public struct HoverWatch: Equatable, Sendable {
+    /// The moves away from the notch, in a row, before it stops.
+    public static let limit = 5
+
+    private var movesAway = 0
+
+    public init() {}
+
+    /// The pointer moved. False when it's been away long enough to stop.
+    public mutating func staysOn(atNotch: Bool) -> Bool {
+        movesAway = atNotch ? 0 : movesAway + 1
+        return movesAway < Self.limit
+    }
+}
