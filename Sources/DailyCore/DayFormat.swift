@@ -1,8 +1,8 @@
 import Foundation
 import os
 
-/// Formats a `YYYY-MM-DD` day the way the blog does: as a calendar day, the
-/// same everywhere (read at noon UTC), in British English.
+/// Formats a `YYYY-MM-DD` day as a calendar day, the same everywhere (read at
+/// noon UTC), in British English.
 public enum DayFormat {
     private final class Formatters {
         let parser: DateFormatter

@@ -3,10 +3,10 @@ import Foundation
 /// Which of ↑ and ↓ shows what's next: the next card in Cards, the next item
 /// in List. What's next always rises from below; this only picks the key.
 /// Chosen with "Natural arrow keys" in the right-click menu.
-public enum CardArrowKeys: String, CaseIterable, Sendable {
+public enum CardArrowKeys: String, Sendable {
     /// ↑ for the next card, ↓ for the previous one: the arrow points the way
-    /// the card moves, like pushing a phone feed up with a finger. The default,
-    /// and the blog's keys. In List, ↑ brings the next item up the same way
+    /// the card moves, like pushing a phone feed up with a finger. The default.
+    /// In List, ↑ brings the next item up the same way
     /// (`ListKeyScroll`).
     case upForNext
     /// ↓ for the next card, ↑ for the previous one: the arrow points the way

@@ -28,26 +28,23 @@ final class StubProtocol: URLProtocol {
 final class FeedClientTests: XCTestCase {
     private var cache: URL!
     private var preferences: Preferences!
+    private var session: URLSession!
     private var client: FeedClient!
     private let url = URL(string: "https://skyslip.thecuriousengineer.dev/latest.json")!
 
     override func setUpWithError() throws {
         cache = FileManager.default.temporaryDirectory.appendingPathComponent("daily-\(UUID().uuidString)")
-        let suite = "daily-client-\(UUID().uuidString)"
-        preferences = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        preferences = Preferences(defaults: freshDefaults())
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
-        client = FeedClient(url: url, preferences: preferences, cacheDirectory: cache, session: URLSession(configuration: config))
+        session = URLSession(configuration: config)
+        client = FeedClient(url: url, preferences: preferences, cacheDirectory: cache, session: session)
         StubProtocol.requests = []
         StubProtocol.responses = []
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: cache)
-    }
-
-    private func fixture() throws -> Data {
-        try Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "latest", withExtension: "json", subdirectory: "Fixtures")))
     }
 
     func testFirstFetchSavesTheFeedAndItsETag() async throws {
@@ -94,29 +91,21 @@ final class FeedClientTests: XCTestCase {
         XCTAssertEqual(client.cached()?.latest.date, "2026-11-29")
     }
 
-    func testReadsAFileURLDirectlyInDebugOnly() async throws {
+    func testReadsAFileURLDirectly() async throws {
         let file = cache.appendingPathComponent("feed.json")
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try fixture().write(to: file)
         let local = FeedClient(url: file, preferences: preferences, cacheDirectory: cache)
-        #if DEBUG
         let result = try await local.fetch()
         XCTAssertEqual(result.feed.latest.count, 15)
-        #else
-        do {
-            _ = try await local.fetch()
-            XCTFail("expected insecureURL in release")
-        } catch {
-            XCTAssertEqual(error as? FeedClient.FetchError, .insecureURL)
-        }
-        #endif
     }
 
     func testRefusesNonHTTPSNetworkURL() async {
         let insecure = FeedClient(
             url: URL(string: "http://skyslip.thecuriousengineer.dev/latest.json")!,
             preferences: preferences,
-            cacheDirectory: cache
+            cacheDirectory: cache,
+            session: session
         )
         do {
             _ = try await insecure.fetch()

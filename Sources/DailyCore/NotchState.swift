@@ -90,7 +90,6 @@ public struct NotchState: Equatable, Sendable {
     // MARK: Feed & visibility
 
     /// Applies a newly loaded feed, resetting or clamping selection, and pops if due.
-    @discardableResult
     public mutating func receive(_ new: Feed, canPop: Bool) -> [Effect] {
         if new.latest.date != feed?.latest.date {
             // A new day arrived: start from it.
@@ -106,7 +105,6 @@ public struct NotchState: Equatable, Sendable {
     }
 
     /// Pops for a new day (once), or shows the pill while the day is unread.
-    @discardableResult
     public mutating func popIfDue(canPop: Bool) -> [Effect] {
         guard let feed, phase != .expanded else { return [] }
 
@@ -139,19 +137,16 @@ public struct NotchState: Equatable, Sendable {
 
     // MARK: User & timer events
 
-    @discardableResult
     public mutating func hoverNotch() -> [Effect] {
         guard phase == .hidden else { return [] }
         return transition(to: .hoveredPill)
     }
 
-    @discardableResult
     public mutating func leavePill() -> [Effect] {
         guard phase == .hoveredPill else { return [] }
         return transition(to: .hidden)
     }
 
-    @discardableResult
     public mutating func peekTimerFired(isPointerOverPanel: Bool) -> [Effect] {
         guard case .peeking = phase else { return [] }
         if isPointerOverPanel {
@@ -162,13 +157,11 @@ public struct NotchState: Equatable, Sendable {
         return collapse()
     }
 
-    @discardableResult
     public mutating func leavePeek() -> [Effect] {
         guard phase == .peeking(awaitingPointerLeave: true) else { return [] }
         return collapse()
     }
 
-    @discardableResult
     public mutating func expand() -> [Effect] {
         guard feed != nil else { return [] }
         // The notch is about today: reopening starts there, wherever they'd paged back to.
@@ -178,7 +171,6 @@ public struct NotchState: Equatable, Sendable {
         return effects
     }
 
-    @discardableResult
     public mutating func hideForToday() -> [Effect] {
         guard feed != nil else { return [] }
         var effects = markRead()
@@ -186,7 +178,6 @@ public struct NotchState: Equatable, Sendable {
         return effects
     }
 
-    @discardableResult
     public mutating func collapse() -> [Effect] {
         guard let feed else { return [] }
         if isUnread {
@@ -196,7 +187,6 @@ public struct NotchState: Equatable, Sendable {
         return transition(to: .hidden)
     }
 
-    @discardableResult
     public mutating func open(_ url: URL) -> [Effect] {
         guard url.isSafeHTTPS else { return [] }
         var effects = markRead()
@@ -290,12 +280,7 @@ public struct NotchState: Equatable, Sendable {
     // MARK: Private
 
     private mutating func clampSelection() {
-        guard let feed else {
-            dayIndex = 0
-            cardIndex = 0
-            return
-        }
-        if !feed.days.indices.contains(dayIndex) {
+        guard let feed, feed.days.indices.contains(dayIndex) else {
             dayIndex = 0
             cardIndex = 0
             cardStep = 1
@@ -306,21 +291,15 @@ public struct NotchState: Equatable, Sendable {
     }
 
     private mutating func markRead() -> [Effect] {
-        guard let feed else { return [] }
-        if (lastSeenDate ?? "") < feed.latest.date {
-            lastSeenDate = feed.latest.date
-            return [.markRead(feed.latest.date)]
-        }
-        return []
+        guard let feed, isUnread else { return [] }
+        lastSeenDate = feed.latest.date
+        return [.markRead(feed.latest.date)]
     }
 
     private mutating func transition(to next: Phase) -> [Effect] {
-        let wasPeeking: Bool
-        if case .peeking = phase { wasPeeking = true } else { wasPeeking = false }
-        let isPeeking: Bool
-        if case .peeking = next { isPeeking = true } else { isPeeking = false }
+        let wasPeeking = mode == .peek
         phase = next
         if next != .expanded { isSheetOpen = false }
-        return wasPeeking && !isPeeking ? [.cancelPeekTimer] : []
+        return wasPeeking && mode != .peek ? [.cancelPeekTimer] : []
     }
 }

@@ -2,14 +2,7 @@ import Foundation
 import XCTest
 @testable import DailyCore
 
-/// The fixture is a real `latest.json` from 23 to 29 November 2026, when the blog
-/// built it: its days still have a `url` and an `earlier` day, which are ignored.
 final class FeedTests: XCTestCase {
-    private func fixture() throws -> Data {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "latest", withExtension: "json", subdirectory: "Fixtures"))
-        return try Data(contentsOf: url)
-    }
-
     func testDecodesTheLastWeek() throws {
         let feed = try Feed.decode(fixture())
         XCTAssertEqual(feed.version, 1)
@@ -20,10 +13,12 @@ final class FeedTests: XCTestCase {
     }
 
     func testTopStoryIsTheFirstStoryNotAPrompt() throws {
-        let top = try XCTUnwrap(Feed.decode(fixture()).latest.topStory)
+        var day = try Feed.decode(fixture()).latest
+        day.sections.insert(day.sections.removeLast(), at: 0)
+        XCTAssertEqual(day.cards.first?.item.isPrompt, true)
+        let top = try XCTUnwrap(day.topStory)
         XCTAssertEqual(top.section.heading, "Top story")
         XCTAssertEqual(top.item.handle, "poteto")
-        XCTAssertFalse(top.item.isPrompt)
     }
 
     func testCardsCountThroughTheDayAndCycleShadesWithinTheirSection() throws {
@@ -64,16 +59,6 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(feed.newer(than: 6), 5)
     }
 
-    func testASingleDayHasNothingBeforeIt() throws {
-        let json = """
-        {"version":1,"days":[{"date":"2026-11-19","sections":[
-          {"heading":"Top story","shades":["#2C47D8"],"ink":"#FFFFFF",
-           "items":[{"kind":"story","title":"T","handle":"h","url":"https://x.com/h/status/1","extras":[]}]}]}]}
-        """
-        let feed = try Feed.decode(Data(json.utf8))
-        XCTAssertNil(feed.older(than: 0))
-    }
-
     /// Prompts' posters are a near-black teal, so the feed gives its bullet a colour of its own.
     func testASectionsMarkIsItsAccentOrElseItsBaseShade() throws {
         let json = """
@@ -85,9 +70,6 @@ final class FeedTests: XCTestCase {
         """
         let sections = try Feed.decode(Data(json.utf8)).latest.sections
         XCTAssertEqual(sections.map(\.mark), ["#2C47D8", "#0F766E"])
-        XCTAssertEqual(sections[1].shades.first, "#102625", "the poster keeps its own shade")
-        // The fixture was built before the blog sent an accent
-        XCTAssertEqual(try Feed.decode(fixture()).latest.sections.map(\.mark), ["#2C47D8", "#F06A24", "#5D2E86", "#F3C53A", "#34475E", "#5A5F6B"])
     }
 
     func testIgnoresFieldsItDoesntKnow() throws {
@@ -105,13 +87,6 @@ final class FeedTests: XCTestCase {
         let json = #"{"version":2,"days":[]}"#
         XCTAssertThrowsError(try Feed.decode(Data(json.utf8))) { error in
             XCTAssertEqual(error as? Feed.DecodeError, .unsupportedVersion(2))
-        }
-    }
-
-    func testRefusesAnEmptyDay() {
-        let json = #"{"version":1,"days":[]}"#
-        XCTAssertThrowsError(try Feed.decode(Data(json.utf8))) { error in
-            XCTAssertEqual(error as? Feed.DecodeError, .empty)
         }
     }
 

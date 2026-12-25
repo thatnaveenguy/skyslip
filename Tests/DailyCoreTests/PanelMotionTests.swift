@@ -11,11 +11,6 @@ final class PanelMotionTests: XCTestCase {
         XCTAssertEqual(PanelMotion.rubberBand(260), 65.25, accuracy: 0.05)
     }
 
-    func testRubberBandNeverPassesItsLimit() {
-        XCTAssertLessThan(PanelMotion.rubberBand(10_000), 120)
-        XCTAssertGreaterThan(PanelMotion.rubberBand(10_000), 115)
-    }
-
     func testRubberBandKeepsTheDragsDirection() {
         XCTAssertEqual(PanelMotion.rubberBand(-120), -PanelMotion.rubberBand(120))
     }

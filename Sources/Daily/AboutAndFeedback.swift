@@ -44,9 +44,9 @@ enum AboutAndFeedback {
             .paragraphStyle: paragraph,
         ]
         let text = NSMutableAttributedString()
-        for (index, (title, url)) in links.enumerated() {
+        for (title, url) in links {
             guard let url else { continue }
-            if index > 0, text.length > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: base)) }
+            if text.length > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: base)) }
             var attributes = base
             attributes[.link] = url
             text.append(NSAttributedString(string: title, attributes: attributes))

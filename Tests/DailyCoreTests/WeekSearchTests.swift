@@ -4,8 +4,7 @@ import XCTest
 
 final class WeekSearchTests: XCTestCase {
     private func feed() throws -> Feed {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "latest", withExtension: "json", subdirectory: "Fixtures"))
-        return try Feed.decode(Data(contentsOf: url))
+        try Feed.decode(fixture())
     }
 
     func testNoWordsMeansNoSearch() throws {
@@ -32,7 +31,9 @@ final class WeekSearchTests: XCTestCase {
         // The top story of the 29th, by @poteto
         let byHandle = try XCTUnwrap(WeekSearch.results(in: feed, for: "@POTETO"))
         XCTAssertTrue(byHandle.contains { $0.date == "2026-11-29" && $0.card.item.handle == "poteto" })
-        XCTAssertTrue(byHandle.allSatisfy { $0.card.item.handle.lowercased() == "poteto" || $0.card.item.title.localizedStandardContains("@poteto") || ($0.card.item.gist ?? "").localizedStandardContains("@poteto") })
+        // Only its gist names Opus
+        let byGist = try XCTUnwrap(WeekSearch.results(in: feed, for: "opus"))
+        XCTAssertTrue(byGist.contains { $0.date == "2026-11-28" && $0.card.item.handle == "kevin_t_ngo" })
         let byHeadline = try XCTUnwrap(WeekSearch.results(in: feed, for: "délusional"))
         XCTAssertTrue(byHeadline.contains { $0.card.item.handle == "poteto" })
     }

@@ -96,7 +96,8 @@ struct WhatsNewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.bottom, 18)
+            SheetHeader(title: sheet.heading, titleColour: Theme.muted, closeColour: Theme.headline, close: model.closeWhatsNew)
+                .padding(.bottom, 18)
             if fills {
                 scrolling.frame(maxHeight: .infinity)
                     .padding(.bottom, 14)
@@ -117,29 +118,6 @@ struct WhatsNewSheet: View {
         .accessibilityLabel(sheet.heading)
     }
 
-    private var header: some View {
-        HStack {
-            Text(sheet.heading.uppercased())
-                .kerning(0.8)
-                .font(Theme.heading(10, .semibold))
-                .foregroundStyle(Theme.muted)
-            Spacer()
-            Button { model.closeWhatsNew() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.headline)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
-        }
-        .frame(height: 12)
-    }
-
     /// The notes scroll between the heading and the foot, fading where there's more.
     @ViewBuilder private var scrolling: some View {
         if isSnapshot {
@@ -156,7 +134,6 @@ struct WhatsNewSheet: View {
                 notes.padding(.bottom, Self.fade - 12).padding(.trailing, 8)
             }
             .padding(.trailing, -8)
-            .scrollIndicators(.automatic)
             .overlay(alignment: .bottom) { fadeOut(towards: .bottom).allowsHitTesting(false) }
         }
     }

@@ -126,7 +126,6 @@ enum SearchSectionMenu {
             NSBezierPath(ovalIn: rect).fill()
             return true
         }
-        image.isTemplate = false
         return image
     }
 
@@ -162,10 +161,9 @@ struct SearchField: NSViewRepresentable {
             attributes: [.foregroundColor: NSColor(Theme.muted), .font: NSFont.systemFont(ofSize: 14)])
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.cell?.wraps = false
         field.lineBreakMode = .byClipping
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("Search the week")
+        field.setAccessibilityLabel(SearchBar.placeholder)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         model.searchField = field
@@ -216,7 +214,7 @@ struct WeekSearchList: View {
     let query: String
 
     var body: some View {
-        let text = TextSizing(model.textSize)
+        let text = model.textSize
         VStack(alignment: .leading, spacing: 0) {
             Text(Self.count(results.count)).kerning(0.6)
                 .font(Theme.body(12, .semibold))

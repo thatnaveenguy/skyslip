@@ -43,8 +43,6 @@ final class ListShortcutHints: ObservableObject {
 /// this class runs its side effects (preferences, timers, network, URLs).
 @MainActor
 final class NotchModel: ObservableObject {
-    typealias Mode = NotchMode
-
     @Published private(set) var state: NotchState
     /// List or Cards. Change it with `switchView(to:)`, which makes room first.
     @Published private(set) var viewMode: ViewMode {
@@ -238,16 +236,12 @@ final class NotchModel: ObservableObject {
             if whatsNew != nil { showShortcutHints(false) }
         }
     }
-    /// The notes the app ships with, read the first time they're needed, and
-    /// the version they're compared against. Swapped in snapshots and tests.
-    var notes: () -> WhatsNew? = { WhatsNewNotes.shipped }
-    var appVersion = Product.version
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
     /// True once a collapse to `.hidden` in Notch mode has finished animating,
     /// so the panel clears its black shape behind the physical notch before
     /// shrinking its window frame (and stays transparent while resting).
-    @Published private(set) var isHiddenSettled = false
+    @Published var isHiddenSettled = false
     /// Called just before `state` mutates to a different mode so NotchController
     /// can grow the panel before SwiftUI starts animating the new mode.
     var willChangeMode: ((NotchState) -> Void)?
@@ -260,7 +254,7 @@ final class NotchModel: ObservableObject {
 
     /// Whether someone has interacted with the Mac recently (within 5 minutes).
     /// Avoids playing the 12-second morning peek to an empty desk.
-    var isUserPresent: () -> Bool = { NotchModel.idleSeconds() <= 5 * 60 }
+    private var isUserPresent: Bool { Self.idleSeconds() <= 5 * 60 }
 
     /// Whether the pointer is over the panel right now. The peek stays while
     /// it's being read. Set by NotchController from the real pointer position.
@@ -312,7 +306,7 @@ final class NotchModel: ObservableObject {
         self.state = NotchState(lastSeenDate: preferences.lastSeenDate, lastPeekedDate: preferences.lastPeekedDate)
     }
 
-    var mode: Mode { state.mode }
+    var mode: NotchMode { state.mode }
     var feed: Feed? { state.feed }
 
     /// Top inset inside Peek and Expanded views: clears the physical notch (or
@@ -364,8 +358,6 @@ final class NotchModel: ObservableObject {
         if hasNotch, let owner = competingNotchOwner {
             placement = .menuBar
             DebugHooks.log("detected competing notch app (\(owner)); starting in menu bar")
-        } else {
-            placement = .notch
         }
     }
 
@@ -438,12 +430,7 @@ final class NotchModel: ObservableObject {
 
     func show(_ new: Feed) {
         rawFeed = new
-        reconcileRelease()
-    }
-
-    /// Re-evaluates the local 9:00 AM release gate and pops for a new day if due.
-    func popIfDue() {
-        reconcileRelease()
+        popIfDue()
     }
 
     // MARK: What's new
@@ -451,7 +438,7 @@ final class NotchModel: ObservableObject {
     /// What "What's New in …" would show now: the versions since the one last
     /// read, or the latest. Nil when the app has no notes for its version.
     var whatsNewSheet: WhatsNew.Sheet? {
-        notes()?.sheet(lastSeen: preferences.lastSeenWhatsNew, current: appVersion)
+        WhatsNewNotes.shipped?.sheet(lastSeen: preferences.lastSeenWhatsNew, current: Product.version)
     }
 
     /// A Mac with nothing stored starts from the version it runs: a new install
@@ -459,16 +446,16 @@ final class NotchModel: ObservableObject {
     /// build run from the repo (0.1.0, older than every release) would make the
     /// next real update list every version since.
     func startWhatsNewFromThisVersion(isInstalled: Bool) {
-        guard isInstalled, preferences.lastSeenWhatsNew == nil, Version(appVersion) != nil else { return }
-        preferences.lastSeenWhatsNew = appVersion
+        guard isInstalled, preferences.lastSeenWhatsNew == nil, Version(Product.version) != nil else { return }
+        preferences.lastSeenWhatsNew = Product.version
     }
 
     /// Counts the notes up to the running version read. Never moves back, so
     /// opening them in an older copy doesn't bring back ones already read.
     private func markWhatsNewRead() {
-        guard let running = Version(appVersion) else { return }
+        guard let running = Version(Product.version) else { return }
         if let seen = preferences.lastSeenWhatsNew.flatMap(Version.init), seen >= running { return }
-        preferences.lastSeenWhatsNew = appVersion
+        preferences.lastSeenWhatsNew = Product.version
     }
 
     /// "What's New in …": pulls the panel down if it isn't already (keeping the
@@ -494,13 +481,11 @@ final class NotchModel: ObservableObject {
 
     func expand() {
         mutate { $0.expand() }
-        syncIdleRetry()
     }
 
     func hideForToday() {
         clearCopiedPrompt()
         mutate { $0.hideForToday() }
-        syncIdleRetry()
     }
 
     func collapse() {
@@ -510,7 +495,6 @@ final class NotchModel: ObservableObject {
         showShortcutHints(false)
         pointerMovedInList(nil)
         mutate { $0.collapse() }
-        syncIdleRetry()
     }
 
     /// Shows or hides List's ⌘1–⌘9 badges. They show only over the List,
@@ -585,7 +569,6 @@ final class NotchModel: ObservableObject {
 
     private func showTextSizeLimit(_ limit: TextSize.Limit?) {
         textSizeLimitTimer?.cancel()
-        textSizeLimitTimer = nil
         if textSizeLimit != limit { textSizeLimit = limit }
         guard let limit else { return }
         DebugHooks.log("textSizeLimit \(limit)")
@@ -594,12 +577,7 @@ final class NotchModel: ObservableObject {
             .announcement: "\(limit.message). \(limit.hint)",
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
-        textSizeLimitTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, !Task.isCancelled else { return }
-            self.textSizeLimit = nil
-            self.textSizeLimitTimer = nil
-        }
+        textSizeLimitTimer = after(2) { $0.textSizeLimit = nil }
     }
 
     func hoverNotch() {
@@ -615,10 +593,8 @@ final class NotchModel: ObservableObject {
     }
 
     func open(_ url: URL) {
-        guard url.isSafeHTTPS else { return }
         clearCopiedPrompt()
         mutate { $0.open(url) }
-        syncIdleRetry()
     }
 
     /// Collapses the panel before opening Sparkle's dialog so the floating
@@ -840,12 +816,7 @@ final class NotchModel: ObservableObject {
         guard let mark else { return }
         copied = mark
         copiedTimer?.cancel()
-        copiedTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, !Task.isCancelled else { return }
-            self.copied = nil
-            self.copiedTimer = nil
-        }
+        copiedTimer = after(2) { $0.copied = nil }
     }
 
     /// Starts dragging `card` out of the notch, from the mouse drag being
@@ -902,16 +873,11 @@ final class NotchModel: ObservableObject {
         if hit != hoveredItem { hoveredItem = hit }
     }
 
-    /// A link in the panel: opens the URL and hides the panel.
-    func follow(_ url: URL) {
-        open(url)
-    }
-
     // MARK: Release schedule
 
     /// Applies the local 9:00 AM release gate to `rawFeed`, updates `waitingStatus`,
-    /// pushes any newly released days into `state`, and arms the release/midnight/idle timers.
-    private func reconcileRelease() {
+    /// pushes any newly released days into `state`, popping if one is due, and arms the release/midnight/idle timers.
+    func popIfDue() {
         guard let rawFeed else { return }
         let currentNow = now()
         let currentCal = calendar()
@@ -922,7 +888,7 @@ final class NotchModel: ObservableObject {
             DebugHooks.log("waitingStatus=\(snapshot.waitingStatus?.label ?? "none") isYesterday=\(snapshot.waitingStatus?.isYesterday ?? false)")
         }
 
-        let visibleCanPop = canPop() && isUserPresent()
+        let visibleCanPop = canPop() && isUserPresent
         if let visible = snapshot.visible {
             if state.feed != visible {
                 mutate { $0.receive(visible, canPop: visibleCanPop) }
@@ -933,35 +899,26 @@ final class NotchModel: ObservableObject {
 
         scheduleReleaseTimer(for: snapshot.nextRelease, from: currentNow)
         scheduleMidnightTimer(from: currentNow, calendar: currentCal)
-        syncIdleRetry()
     }
 
     private func scheduleReleaseTimer(for target: Date?, from currentNow: Date) {
         releaseTimer?.cancel()
-        releaseTimer = nil
         guard let target else { return }
         let delay = max(target.timeIntervalSince(currentNow), 0)
         DebugHooks.log("release held until \(target.formatted(.iso8601)) (\(Int(delay / 60)) min)")
-        releaseTimer = Task { [weak self] in
-            // Continuous clock counts time asleep, so a Mac asleep past 9:00 AM
-            // fires immediately on wake.
-            try? await Task.sleep(for: .seconds(delay), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.releaseTimer = nil
-            self.reconcileRelease()
+        releaseTimer = after(delay) {
+            $0.releaseTimer = nil
+            $0.popIfDue()
         }
     }
 
     private func scheduleMidnightTimer(from currentNow: Date, calendar: Calendar) {
         midnightTimer?.cancel()
-        midnightTimer = nil
         guard let nextMidnight = PopPolicy.nextMidnight(after: currentNow, calendar: calendar) else { return }
         let delay = max(nextMidnight.timeIntervalSince(currentNow), 1)
-        midnightTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.midnightTimer = nil
-            self.reconcileRelease()
+        midnightTimer = after(delay) {
+            $0.midnightTimer = nil
+            $0.popIfDue()
         }
     }
 
@@ -969,7 +926,7 @@ final class NotchModel: ObservableObject {
     /// every 60 seconds (in addition to wake/unlock events) so sitting down at
     /// 9:02 AM fires promptly without burning CPU when nothing is pending.
     private func syncIdleRetry() {
-        let needsIdleRetry = state.phase == .unreadPill(pendingPeek: true) && canPop() && !isUserPresent()
+        let needsIdleRetry = state.phase == .unreadPill(pendingPeek: true) && canPop() && !isUserPresent
         if !needsIdleRetry {
             idleRetryTimer?.cancel()
             idleRetryTimer = nil
@@ -977,11 +934,9 @@ final class NotchModel: ObservableObject {
         }
         guard idleRetryTimer == nil else { return }
         DebugHooks.log("peek held while idle (idle=\(Int(Self.idleSeconds()))s); checking again in 60s")
-        idleRetryTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.idleRetryTimer = nil
-            self.reconcileRelease()
+        idleRetryTimer = after(60) {
+            $0.idleRetryTimer = nil
+            $0.popIfDue()
         }
     }
 
@@ -995,14 +950,17 @@ final class NotchModel: ObservableObject {
 
     private func clearCopiedPrompt() {
         copiedTimer?.cancel()
-        copiedTimer = nil
         if copied != nil { copied = nil }
     }
 
-    func setHiddenSettled(_ settled: Bool) {
-        let next = settled && mode == .hidden
-        guard isHiddenSettled != next else { return }
-        isHiddenSettled = next
+    /// Runs `action` after `seconds`, unless cancelled. The continuous clock counts
+    /// time asleep, so a Mac asleep past 9:00 AM catches up on wake.
+    private func after(_ seconds: TimeInterval, _ action: @escaping @MainActor (NotchModel) -> Void) -> Task<Void, Never> {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds), clock: .continuous)
+            guard let self, !Task.isCancelled else { return }
+            action(self)
+        }
     }
 
     private func mutate(caller: String = #function, _ transition: (inout NotchState) -> [NotchState.Effect]) {
@@ -1030,22 +988,19 @@ final class NotchModel: ObservableObject {
                 startPeekTimer()
             case .cancelPeekTimer:
                 peekTimer?.cancel()
-                peekTimer = nil
             case .openURL(let url):
-                guard url.isSafeHTTPS else { break }
                 DebugHooks.log("open \(url.absoluteString)")
                 NSWorkspace.shared.open(url)
             }
         }
+        syncIdleRetry()
     }
 
     private func startPeekTimer() {
         peekTimer?.cancel()
-        peekTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12))
-            guard let self, !Task.isCancelled else { return }
-            self.peekTimer = nil
-            self.mutate { $0.peekTimerFired(isPointerOverPanel: self.isPointerOverPanel()) }
+        peekTimer = after(12) { model in
+            model.peekTimer = nil
+            model.mutate { $0.peekTimerFired(isPointerOverPanel: model.isPointerOverPanel()) }
         }
     }
 
@@ -1061,7 +1016,7 @@ final class NotchModel: ObservableObject {
     /// A model frozen in one state, for rendering snapshots.
     static func preview(
         feed: Feed,
-        mode: Mode,
+        mode: NotchMode,
         viewMode: ViewMode,
         cardIndex: Int = 0,
         dayIndex: Int = 0,

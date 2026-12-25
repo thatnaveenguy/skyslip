@@ -23,7 +23,7 @@ public struct ScrollPager: Sendable {
         case day(DayMove)
     }
 
-    public enum Axis: Equatable, Sendable { case vertical, horizontal }
+    private enum Axis: Equatable, Sendable { case vertical, horizontal }
 
     public enum Phase: Equatable, Sendable {
         /// The fingers touched down: a new swipe.
@@ -53,22 +53,13 @@ public struct ScrollPager: Sendable {
         /// threshold. `axis` is nil until the swipe first moves.
         case tracking(axis: Axis?, distance: Double)
         /// This swipe already moved; ignore remaining movement and momentum.
-        case moved(Axis)
+        case moved
     }
 
     private var swipe: SwipeState = .idle
     private var lastWheelMove: TimeInterval = -.infinity
 
     public init() {}
-
-    /// The direction the current swipe keeps to, once it has moved.
-    public var axis: Axis? {
-        switch swipe {
-        case .idle: return nil
-        case .tracking(let axis, _): return axis
-        case .moved(let axis): return axis
-        }
-    }
 
     /// Clears any in-progress swipe or wheel cooldown (e.g. when leaving Cards).
     public mutating func reset() {
@@ -101,14 +92,8 @@ public struct ScrollPager: Sendable {
             swipe = .tracking(axis: axis, distance: distance)
             return nil
         }
-        swipe = .moved(axis)
+        swipe = .moved
         return Self.page(axis: axis, distance: distance)
-    }
-
-    /// Up and down only, for a card move.
-    public mutating func handle(phase: Phase, deltaY: Double, time: TimeInterval) -> Move? {
-        guard case .card(let move) = handle(phase: phase, deltaX: 0, deltaY: deltaY, time: time) else { return nil }
-        return move
     }
 
     private static func axis(deltaX: Double, deltaY: Double) -> Axis {

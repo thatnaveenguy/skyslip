@@ -36,9 +36,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # No .build cache: the package has no dependencies to download, and a fresh
-      # checkout gives every source file a new modification time, so SwiftPM
-      # would recompile everything anyway.
+      # No .build cache: a fresh checkout gives every source file a new
+      # modification time, so SwiftPM would recompile everything anyway.
       # Builds every target, the app included, before testing. A `swift build`
       # step of its own only held the runner longer.
       - name: Build and test
