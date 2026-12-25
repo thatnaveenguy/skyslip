@@ -18,7 +18,7 @@ Only pushes that touch what ships (`Sources/`, `Support/`, `Package.swift`, `Pac
 
 Releases run one at a time. If two merges land close together, the second waits for the first.
 
-Pull requests run `.github/workflows/ci.yml` instead: build, test, bundle and pack the disk image, with no release.
+Pull requests run `.github/workflows/ci.yml` instead: build, test, bundle and pack the disk image, with no release. A pull request that only changes files the app doesn't use (docs, `demo/`, skills) runs nothing.
 
 ## Before the release PR
 

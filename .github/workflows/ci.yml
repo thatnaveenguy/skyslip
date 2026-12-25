@@ -2,9 +2,26 @@ name: CI
 
 on:
   pull_request:
-    # A day of news doesn't change the app: daily.yml checks it, in seconds.
+    # Files nothing below reads. macOS runners are scarce (jobs have waited 10
+    # minutes, or never got one), so don't ask for one when only these change.
+    # A path missing here just runs CI. Don't add WHATS_NEW.md or
+    # .github/ISSUE_TEMPLATE: the tests read them.
     paths-ignore:
-      - 'daily/**'
+      - 'daily/**' # a day of news: daily.yml checks it, in seconds
+      - 'scripts/daily/**'
+      - '.github/workflows/daily.yml'
+      - '.github/release.yml'
+      - 'docs/**'
+      - 'demo/**'
+      - 'drafts/**'
+      - 'README.md'
+      - 'DEVELOPMENT.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - '.agents/**'
+      - '.claude/**'
+      - '.githooks/**'
+      - '.gitignore'
   workflow_dispatch:
 
 # Nothing here needs to write to the repo.
