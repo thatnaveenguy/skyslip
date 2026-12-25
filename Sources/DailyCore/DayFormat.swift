@@ -53,4 +53,8 @@ public enum DayFormat {
     public static func dayMonth(_ day: String) -> String { format(day, \.dayMonth) }
     /// "Sat 28 Nov": a search result's day, small on its row.
     public static func short(_ day: String) -> String { "\(weekdayShort(day)) \(format(day, \.dayMonthShort))" }
+    /// The same, with the year when it isn't `today`'s: "Sun 28 Dec 2025".
+    public static func short(_ day: String, asOf today: String) -> String {
+        day.prefix(4) == today.prefix(4) ? short(day) : "\(short(day)) \(day.prefix(4))"
+    }
 }

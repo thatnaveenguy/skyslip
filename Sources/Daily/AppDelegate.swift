@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Daily", isDirectory: true)
         let client = FeedClient(url: preferences.feedURL, preferences: preferences, cacheDirectory: cache)
 
-        model = NotchModel(preferences: preferences, client: client)
+        model = NotchModel(preferences: preferences, client: client, bookmarkStore: BookmarkStore(directory: cache))
         model.startWhatsNewFromThisVersion(isInstalled: LoginItem.isInstalled)
         model.didRefresh = { [weak self] in self?.scheduleNextCheck() }
         updates = Updates(isPanelBusy: { [weak model] in

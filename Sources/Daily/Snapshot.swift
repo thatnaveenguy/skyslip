@@ -214,7 +214,50 @@ enum Snapshot {
             .environment(\.isSnapshot, true)
             guard write(view, name: name, to: out) else { return 1 }
         }
+
+        // Bookmarks: the icon filled under the pointer and on a card, then the
+        // Bookmarks view, searched, narrowed to a section, with one just removed,
+        // with nothing found and with none yet; and ⌘F, with an older bookmark
+        // that matches best ahead of the week.
+        let (short, kept) = withBookmarks(feed)
+        let old = kept[kept.count - 1]
+        // The start of its headline, as someone would type it
+        let words = old.item.title.replacingOccurrences(of: "`", with: "").split(separator: " ").prefix(2).joined(separator: " ")
+        let bookmarks: [(name: String, view: ViewMode, search: String?, scope: WeekSearch.Scope, section: String?, kept: [Bookmark], removed: [Bookmark], placement: Placement, size: TextSize)] = [
+            ("8a-list-bookmarked-hover", .list, nil, .week, nil, kept, [], .notch, .large),
+            ("8b-cards-bookmarked", .cards, nil, .week, nil, kept, [], .notch, .large),
+            ("8c-bookmarks", .list, "", .bookmarks, nil, kept, [], .notch, .large),
+            ("8c2-bookmarks-text-small", .list, "", .bookmarks, nil, kept, [], .notch, .small),
+            ("8c3-menubar-bookmarks", .list, "", .bookmarks, nil, kept, [], .menuBar, .large),
+            ("8d-bookmarks-search", .list, words, .bookmarks, nil, kept, [], .notch, .large),
+            ("8d2-bookmarks-section", .list, "", .bookmarks, old.section.heading, kept, [], .notch, .large),
+            ("8d3-bookmarks-search-none", .list, "quantum toaster", .bookmarks, nil, kept, [], .notch, .large),
+            ("8e-bookmarks-removed", .list, "", .bookmarks, nil, [kept[0]] + kept.dropFirst(2), [kept[1]], .notch, .large),
+            ("8f-bookmarks-none", .list, "", .bookmarks, nil, [], [], .notch, .large),
+            ("8g-list-search-older-first", .list, words, .week, nil, kept, [], .notch, .large),
+        ]
+        for shot in bookmarks {
+            let model = NotchModel.preview(feed: short, mode: .expanded, viewMode: shot.view, unread: false,
+                                           hovered: shot.name.hasSuffix("-hover") ? kept[0].item.title : nil,
+                                           placement: shot.placement, textSize: shot.size, search: shot.search, searchSection: shot.section,
+                                           searchScope: shot.scope, bookmarks: shot.kept, removedBookmarks: shot.removed)
+            guard write(scene(model, unread: false, count: short.latest.count, listEnd: false), name: shot.name, to: out) else { return 1 }
+        }
         return 0
+    }
+
+    /// The feed's newest two days, and the top story of every day bookmarked,
+    /// so most have left the feed; the oldest is put two months back.
+    private static func withBookmarks(_ feed: Feed) -> (feed: Feed, bookmarks: [Bookmark]) {
+        var short = feed
+        short.days = Array(feed.days.prefix(2))
+        var kept = feed.days.compactMap { day in day.topStory.map { Bookmark($0, date: day.date, added: Date(timeIntervalSince1970: 0)) } }
+        if let last = kept.popLast() {
+            let parts = last.date.split(separator: "-").compactMap { Int($0) }
+            let month = parts[1] > 2 ? (parts[0], parts[1] - 2) : (parts[0] - 1, parts[1] + 10)
+            kept.append(Bookmark(last.card, date: String(format: "%04d-%02d-15", month.0, month.1), added: last.added))
+        }
+        return (short, kept)
     }
 
     /// The panel in `model`'s state over a stand-in desktop and menu bar, with
