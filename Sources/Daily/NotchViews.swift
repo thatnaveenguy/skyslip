@@ -500,7 +500,8 @@ struct DailyList: View {
     private var text: TextSizing { TextSizing(model.textSize) }
 
     /// What `content` is built from here: the rows observe the rest (hover,
-    /// copied, press) themselves.
+    /// copied, opened, dragged) themselves, in their `ItemMarks`. They don't
+    /// watch the model, so anything else they come to show goes in here.
     private struct ContentKey: Equatable {
         var day: Feed.Day
         var waiting: WaitingStatus?
@@ -519,7 +520,7 @@ struct DailyList: View {
     private var content: some View {
         Group {
             if let results = model.searchResults {
-                WeekSearchList(model: model, results: results, query: model.searchQuery)
+                WeekSearchList(model: model, results: results, query: model.searchQuery, section: model.searchSection, textSize: model.textSize)
             } else {
                 list
             }
@@ -755,8 +756,12 @@ final class FlippedView: NSView {
 /// the section's dark colour under a "Prompt" header with a Copy icon.
 /// In List (not the peek), a Copy icon follows the item's last link while the
 /// pointer is on the item: it copies the whole post, a prompt's included.
+///
+/// A row doesn't watch the model, which would lay its text out again on every
+/// change to it. What it shows comes from its parent or from the item's
+/// `ItemMarks`; the model is only for what a click or a drag does.
 struct ItemRow: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let item: Feed.Item
     let colour: String
     /// The section's base shade, darkened as the blog does in dark mode, behind a
@@ -767,6 +772,9 @@ struct ItemRow: View {
     var shortcut: Int? = nil
     /// A search result's day, "Sat 28 Nov", small over its text.
     var date: String? = nil
+
+    private var marks: ItemMarks { model.marks(for: item.title) }
+    private var isDragged: Bool { marks.dragged == item }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -799,8 +807,8 @@ struct ItemRow: View {
             NotchMenu(model: model)
         }
         // Dragged out, it stays where it is, faded, as Finder leaves an icon.
-        .opacity(model.draggedItem == item ? DragOutLook.sourceOpacity : 1)
-        .animation(.easeOut(duration: 0.15), value: model.draggedItem == item)
+        .opacity(isDragged ? DragOutLook.sourceOpacity : 1)
+        .animation(.easeOut(duration: 0.15), value: isDragged)
         .simultaneousGesture(dragOut)
     }
 
@@ -827,7 +835,7 @@ struct ItemRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { model.open(item.url) }
-        .dimsWhilePressed(model: model, item: item)
+        .dimsWhilePressed(isDragged: isDragged)
     }
 
     private var promptBlock: some View {
@@ -842,7 +850,7 @@ struct ItemRow: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { model.open(item.url) }
-            .dimsWhilePressed(model: model, item: item)
+            .dimsWhilePressed(isDragged: isDragged)
 
             promptPanel
                 .padding(.leading, 16)
@@ -867,7 +875,7 @@ struct ItemRow: View {
                 .accessibilityAction(named: "Copy") { model.copyPost(item) }
                 .overlay(alignment: Alignment(horizontal: .leading, vertical: .lastTextBaseline)) {
                     if let slotMidX = slotted.slotMidX {
-                        PostCopyIcon(model: model, hover: model.listHover, item: item, sizes: sizes)
+                        PostCopyIcon(model: model, marks: marks, item: item, sizes: sizes)
                             // Level with the last line's lowercase letters, centred on the room kept for it
                             .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + sizes.source * 0.3 }
                             .offset(x: slotMidX - Self.iconTarget / 2)
@@ -896,7 +904,7 @@ struct ItemRow: View {
         // The panel's column, less its padding
         let width = sizes.column.map { $0 - 2 * Self.panelInset }
         let isLong = width.map { WrapWidths.lineCount(prompt, size: size, width: $0) > PromptType.maxLines } ?? false
-        let isOpen = model.openListPrompts.contains(item.title)
+        let isOpen = marks.isOpen
         let text = Text(styled(prompt, font: Theme.body(size), code: .system(size: sizes.promptCode, design: .monospaced)))
             .foregroundStyle(Theme.gist)
             .lineSpacing(spacing)
@@ -967,7 +975,7 @@ struct ItemRow: View {
     /// Copy prompt: a small icon, muted like the @handle, that turns into a
     /// green tick for 2 seconds.
     private var promptCopyIcon: some View {
-        let copied = model.isCopied(item, .prompt)
+        let copied = marks.isPromptCopied
         return Button { model.copyPrompt(item) } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .copySwap(copied)
@@ -1057,31 +1065,51 @@ private struct ShortcutBadge: View {
 /// The post's Copy icon: shown while the pointer is on the item (or it has
 /// just copied), muted like the @handle. It turns into a green tick for 2
 /// seconds; a click on it copies rather than opening the post.
-/// A view of its own, and the only one watching the hover (`ListHover`), so
-/// the pointer crossing rows redraws two icons and no row.
+/// A view of its own, and the only one reading the hover (`ItemMarks`), so
+/// the pointer crossing rows redraws two icons and no row. It isn't built
+/// until it first shows: a button on every row was about a quarter of building the
+/// List. Then it stays, hidden, so nothing about it is cut short: a tick on a
+/// row the pointer has left (Copy in the right-click menu) still swaps in.
+/// VoiceOver never sees it; it copies with the paragraph's own Copy action.
 private struct PostCopyIcon: View {
-    @ObservedObject var model: NotchModel
-    @ObservedObject var hover: ListHover
+    let model: NotchModel
+    let marks: ItemMarks
     let item: Feed.Item
     let sizes: ItemSizes
+    @State private var isBuilt: Bool
+
+    init(model: NotchModel, marks: ItemMarks, item: Feed.Item, sizes: ItemSizes) {
+        self.model = model
+        self.marks = marks
+        self.item = item
+        self.sizes = sizes
+        // Rebuilt with its tick up, it starts with the tick. From the model,
+        // as reading the mark here would have the whole row redrawn for it.
+        _isBuilt = State(initialValue: model.isCopied(item, .post))
+    }
 
     var body: some View {
-        let copied = model.isCopied(item, .post)
-        let shown = copied || hover.item == item.title
-        return Button { model.copyPost(item) } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .copySwap(copied)
-                .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
-                .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
-                .frame(width: ItemRow.iconTarget, height: ItemRow.iconTarget)
-                .contentShape(Rectangle())
+        let copied = marks.isPostCopied
+        let shown = copied || marks.isHovered
+        if shown || isBuilt {
+            // First built by a copy, it starts as the Copy icon, to swap from
+            let ticked = copied && isBuilt
+            Button { model.copyPost(item) } label: {
+                Image(systemName: ticked ? "checkmark" : "doc.on.doc")
+                    .copySwap(ticked)
+                    .font(.system(size: sizes.copyIcon, weight: ticked ? .bold : .medium))
+                    .foregroundStyle(ticked ? Theme.copiedGreen : Theme.muted)
+                    .frame(width: ItemRow.iconTarget, height: ItemRow.iconTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .help(copied ? "Copied" : "Copy, or drag it out")
+            .accessibilityHidden(true)
+            .onAppear { isBuilt = true }
         }
-        .buttonStyle(.plain)
-        .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
-        .opacity(shown ? 1 : 0)
-        .allowsHitTesting(shown)
-        .help(copied ? "Copied" : "Copy, or drag it out")
-        .accessibilityHidden(true)
     }
 }
 
@@ -1195,7 +1223,7 @@ struct ListLabelTopsKey: PreferenceKey {
 /// Right-click on an item: open it, copy it whole, (a prompt) copy just the
 /// prompt, copy its link, or share it. The app's own menu follows.
 struct ItemMenu: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let item: Feed.Item
 
     var body: some View {
@@ -2212,8 +2240,7 @@ struct Poster: View {
 /// do, so a click that opens a story is felt before the story opens. The
 /// rows aren't buttons: their links and Copy icon take their own clicks.
 private struct DimsWhilePressed: ViewModifier {
-    @ObservedObject var model: NotchModel
-    let item: Feed.Item
+    let isDragged: Bool
     @State private var isPressed = false
 
     func body(content: Content) -> some View {
@@ -2227,7 +2254,7 @@ private struct DimsWhilePressed: ViewModifier {
             )
             // Dragged out of the notch, the drag session has the mouse and the
             // gesture may never end here: the row's drag-out fade takes over.
-            .onChange(of: model.draggedItem == item) { _, dragged in
+            .onChange(of: isDragged) { _, dragged in
                 if dragged { isPressed = false }
             }
     }
@@ -2237,8 +2264,8 @@ private struct DimsWhilePressed: ViewModifier {
 }
 
 private extension View {
-    func dimsWhilePressed(model: NotchModel, item: Feed.Item) -> some View {
-        modifier(DimsWhilePressed(model: model, item: item))
+    func dimsWhilePressed(isDragged: Bool) -> some View {
+        modifier(DimsWhilePressed(isDragged: isDragged))
     }
 }
 
