@@ -1,25 +1,14 @@
 import Foundation
 
 /// Rejects HTTP redirects that downgrade or leave HTTPS.
-private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _rejectedInsecureRedirect = false
-
-    var rejectedInsecureRedirect: Bool {
-        lock.withLock { _rejectedInsecureRedirect }
-    }
-
+private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        guard let target = request.url, target.isSafeHTTPS else {
-            lock.withLock { _rejectedInsecureRedirect = true }
-            return nil
-        }
-        return request
+        request.url?.isSafeHTTPS == true ? request : nil
     }
 }
 
@@ -93,11 +82,8 @@ public final class FeedClient: @unchecked Sendable {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
-        let redirectDelegate = HTTPSRedirectDelegate()
-        let (bytes, response) = try await session.bytes(for: request, delegate: redirectDelegate)
-        if redirectDelegate.rejectedInsecureRedirect {
-            throw FetchError.insecureURL
-        }
+        // A refused redirect comes back as its own 3xx, and fails the status check below.
+        let (bytes, response) = try await session.bytes(for: request, delegate: HTTPSRedirectDelegate())
         guard let finalURL = response.url, finalURL.isSafeHTTPS else {
             throw FetchError.insecureURL
         }

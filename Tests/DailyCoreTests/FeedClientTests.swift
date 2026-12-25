@@ -132,9 +132,9 @@ final class FeedClientTests: XCTestCase {
         StubProtocol.responses = [(302, ["Location": downgraded.absoluteString], Data(), nil, downgraded)]
         do {
             _ = try await client.fetch()
-            XCTFail("expected insecureURL")
+            XCTFail("expected http(302)")
         } catch {
-            XCTAssertEqual(error as? FeedClient.FetchError, .insecureURL)
+            XCTAssertEqual(error as? FeedClient.FetchError, .http(302))
         }
         XCTAssertEqual(StubProtocol.requests.count, 1, "must not follow redirect to http://")
         XCTAssertNil(client.cached())

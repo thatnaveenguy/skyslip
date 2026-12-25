@@ -54,7 +54,8 @@ struct NotchRootView: View {
         let size = model.mode == .hidden
             ? CGSize(width: model.geometry.notchWidth, height: model.geometry.notchHeight)
             : NotchLayout.size(for: model.mode, model: model)
-        let shape = NotchShape(radius: NotchLayout.cornerRadius(for: model.mode, placement: .notch))
+        let radius = NotchLayout.cornerRadius(for: model.mode, placement: .notch)
+        let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
         return ZStack(alignment: .top) {
             if model.mode != .hidden || model.geometry.hasNotch {
                 shape.fill(Color.black)
@@ -506,20 +507,17 @@ struct DailyList: View {
         var waiting: WaitingStatus?
         var textSize: TextSize
         var search: [WeekSearch.Result]?
-        var query: String
-        var section: String?
     }
 
     private var contentKey: ContentKey {
-        let results = model.searchResults
-        return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
-                          search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection)
+        ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
+                   search: model.searchResults)
     }
 
     private var content: some View {
         Group {
             if let results = model.searchResults {
-                WeekSearchList(model: model, results: results, query: model.searchQuery)
+                WeekSearchList(model: model, results: results)
             } else {
                 list
             }
@@ -1223,20 +1221,15 @@ struct ShareMenu: View {
     /// right-click menu around it, so the first right-click on each story or
     /// card opened late. They're the same for any text. A share extension
     /// installed later shows after a relaunch.
-    private static var cachedServices: [NSSharingService]?
-
-    private static func services(for text: String) -> [NSSharingService] {
-        if let cachedServices { return cachedServices }
-        let services = (SharingServicesLookupImpl.self as SharingServicesLookup.Type).services(for: text)
+    private static let services: [NSSharingService] = {
+        let services = (SharingServicesLookupImpl.self as SharingServicesLookup.Type).services(for: "Any text")
         DebugHooks.log("share menu: \(services.map(\.title).joined(separator: " | "))")
-        cachedServices = services
         return services
-    }
+    }()
 
     var body: some View {
         Menu("Share") {
-            let services = Self.services(for: text)
-            ForEach(Array(services.enumerated()), id: \.offset) { _, service in
+            ForEach(Array(Self.services.enumerated()), id: \.offset) { _, service in
                 Button {
                     service.perform(withItems: [text])
                 } label: {
