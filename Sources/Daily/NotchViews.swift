@@ -1109,6 +1109,13 @@ private struct PostCopyIcon: View {
             .help(copied ? "Copied" : "Copy, or drag it out")
             .accessibilityHidden(true)
             .onAppear { isBuilt = true }
+        } else {
+            // Its place, kept: without it VoiceOver's order through the results
+            // can change, as a long prompt's text is sorted among the rows after it
+            Color.clear
+                .frame(width: ItemRow.iconTarget, height: ItemRow.iconTarget)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -39,6 +39,30 @@ final class ItemMarks {
     /// The item being dragged out, if it's this one. The whole item, as a
     /// search can show two with the same title.
     fileprivate(set) var dragged: Feed.Item?
+
+    /// An item's marks as they should be now.
+    fileprivate init(for title: String, in model: NotchModel) {
+        isHovered = model.hoveredItem == title
+        isPostCopied = model.copied == .init(title: title, what: .post)
+        isPromptCopied = model.copied == .init(title: title, what: .prompt)
+        isOpen = model.openListPrompts.contains(title)
+        dragged = model.draggedItem?.title == title ? model.draggedItem : nil
+    }
+
+    /// Takes on `now`. Each is set only if it differs, as setting one redraws
+    /// what reads it.
+    fileprivate func update(to now: ItemMarks) {
+        if isHovered != now.isHovered { isHovered = now.isHovered }
+        if isPostCopied != now.isPostCopied { isPostCopied = now.isPostCopied }
+        if isPromptCopied != now.isPromptCopied { isPromptCopied = now.isPromptCopied }
+        if isOpen != now.isOpen { isOpen = now.isOpen }
+        if dragged != now.dragged { dragged = now.dragged }
+    }
+
+    fileprivate func matches(_ now: ItemMarks) -> Bool {
+        isHovered == now.isHovered && isPostCopied == now.isPostCopied && isPromptCopied == now.isPromptCopied
+            && isOpen == now.isOpen && dragged == now.dragged
+    }
 }
 
 /// Whether List shows each item's ⌘1–⌘9 shortcut, while ⌘ is held. Apart from
@@ -139,7 +163,7 @@ final class NotchModel: ObservableObject {
     @Published private(set) var waitingStatus: WaitingStatus?
     /// What was just copied, for 2 seconds, so its button can show a tick.
     @Published private(set) var copied: Copied? {
-        didSet { updateMarks(oldValue?.title, copied?.title) }
+        didSet { updateMarks([oldValue?.title, copied?.title]) }
     }
     /// "Open at login", as the system has it. Asking the system takes tens of
     /// milliseconds, so it's asked off the main thread, at launch, as a menu
@@ -195,7 +219,7 @@ final class NotchModel: ObservableObject {
     /// Copy icons show it, from their item's `ItemMarks`.
     private(set) var hoveredItem: String? {
         didSet {
-            updateMarks(oldValue, hoveredItem)
+            updateMarks([oldValue, hoveredItem])
             DebugHooks.log("hoveredItem \(hoveredItem.map { "\"\($0.prefix(40))\"" } ?? "none")")
         }
     }
@@ -223,12 +247,12 @@ final class NotchModel: ObservableObject {
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
     @Published private(set) var openListPrompts: Set<String> = [] {
-        didSet { openListPrompts.symmetricDifference(oldValue).forEach { updateMarks($0) } }
+        didSet { updateMarks(Array(openListPrompts.symmetricDifference(oldValue))) }
     }
     /// The story or prompt being dragged out of the notch, which stays where it
     /// is, dimmed, until the drag ends.
     @Published private(set) var draggedItem: Feed.Item? {
-        didSet { updateMarks(oldValue?.title, draggedItem?.title) }
+        didSet { updateMarks([oldValue?.title, draggedItem?.title]) }
     }
     /// ⌘F: the search field over List is open. Closing the day, switching to
     /// Cards or going to another day ends it. Opening a result doesn't: the next
@@ -725,26 +749,19 @@ final class NotchModel: ObservableObject {
     /// the model, which they don't watch.
     func marks(for title: String) -> ItemMarks {
         if let marks = itemMarks[title] { return marks }
-        let marks = ItemMarks()
+        let marks = ItemMarks(for: title, in: self)
         itemMarks[title] = marks
-        updateMarks(title)
         return marks
     }
 
-    /// Brings these items' marks in step with the model. Each is set only when
-    /// it changes, as setting one redraws what reads it.
-    private func updateMarks(_ titles: String?...) {
+    /// Brings these items' marks in step with the model, after a change to
+    /// what they show.
+    private func updateMarks(_ titles: [String?]) {
         for case let title? in titles {
-            guard let marks = itemMarks[title] else { continue }
-            func set<Value: Equatable>(_ mark: ReferenceWritableKeyPath<ItemMarks, Value>, _ value: Value) {
-                if marks[keyPath: mark] != value { marks[keyPath: mark] = value }
-            }
-            set(\.isHovered, hoveredItem == title)
-            set(\.isPostCopied, copied == Copied(title: title, what: .post))
-            set(\.isPromptCopied, copied == Copied(title: title, what: .prompt))
-            set(\.isOpen, openListPrompts.contains(title))
-            set(\.dragged, draggedItem?.title == title ? draggedItem : nil)
+            itemMarks[title]?.update(to: ItemMarks(for: title, in: self))
         }
+        // A row shows only its marks, so one left behind here would stay wrong on screen
+        assert(itemMarks.allSatisfy { $1.matches(ItemMarks(for: $0, in: self)) }, "a List item's marks are out of step with the model")
     }
 
     /// Copy prompt: the prompt's exact text, without the quotes drawn round it
