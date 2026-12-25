@@ -2245,8 +2245,8 @@ private struct DimsWhilePressed: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(isPressed ? Self.pressedOpacity : 1)
-            .animation(.press, value: isPressed)
+            .opacity(isPressed && !isDragged ? Self.pressedOpacity : 1)
+            .animation(.press, value: isPressed && !isDragged)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !isPressed { isPressed = true } }
@@ -2254,9 +2254,9 @@ private struct DimsWhilePressed: ViewModifier {
             )
             // Dragged out of the notch, the drag session has the mouse and the
             // gesture may never end here: the row's drag-out fade takes over.
-            .onChange(of: isDragged) { _, dragged in
-                if dragged { isPressed = false }
-            }
+            // Cleared as the drag ends too, as the press can still be reported
+            // after the drag has started, and would leave the row dim.
+            .onChange(of: isDragged) { isPressed = false }
     }
 
     /// The dim of a pressed plain button on macOS.
