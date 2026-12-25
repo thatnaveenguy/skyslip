@@ -20,8 +20,8 @@ A Mac app that shows the Daily AI news in the notch.
 
 ## The Daily
 
-- The news is in `daily/`, one JSON file per month, written each morning by a bot that follows `daily/AGENTS.md`. Merging to `dev` publishes it to GitHub Pages (`.github/workflows/daily.yml`): the app's feed, https://skyslip.thecuriousengineer.dev/latest.json, and https://skyslip.thecuriousengineer.dev/rss.xml.
-- Versions up to 1.0.9 read https://thecuriousengineer.dev/daily/latest.json. The blog copies the feed there every morning, so a change to its shape must still work in them (`buildFeed` in `scripts/daily/build.mjs`).
+- The news is in `daily/`, one JSON file per month, written each morning by a bot that follows `daily/AGENTS.md` and pushes only `daily/` changes to `main` (which doesn't trigger a release). Pushing to `main` publishes it to GitHub Pages (`.github/workflows/daily.yml`): the app's feed, https://skyslip.thecuriousengineer.dev/latest.json, and https://skyslip.thecuriousengineer.dev/rss.xml.
+- Versions up to 1.0.9 read https://thecuriousengineer.dev/daily/latest.json. A temporary workflow in the blog's repo copies `latest.json` there while they update, so a change to its shape must still work in them (`buildFeed` in `scripts/daily/build.mjs`).
 
 ## Docs
 
@@ -38,5 +38,5 @@ A Mac app that shows the Daily AI news in the notch.
 
 ## Branches
 
-- The app is released, so work goes through `dev`: branch from the latest `dev` (local `dev` could be out of date, so pull it first). Never open a PR against `main` or push to `main`, unless I ask. This is only for this repo: the blog's repo still takes its PRs on `main`.
+- The app is released, so app work goes through `dev`: branch from the latest `dev` (local `dev` could be out of date, so pull it first). Never open a PR against `main` or push to `main`, unless I ask (the daily news bot is the exception, and touches only `daily/`). This is only for this repo: the blog's repo still takes its PRs on `main`.
 - Things could be done in parallel: use a worktree unless I say otherwise.

@@ -98,13 +98,13 @@ In debug builds, you can also point the app at another feed (while it's quit) wi
 
 ## The Daily
 
-The news is in `daily/`, one JSON file per month. A bot adds a day each morning by pull request to `dev`, following [daily/AGENTS.md](daily/AGENTS.md). When it merges, `.github/workflows/daily.yml` checks every day and pushes the built files to the `gh-pages` branch, which GitHub Pages serves at `skyslip.thecuriousengineer.dev`:
+The news is in `daily/`, one JSON file per month. A bot adds a day each morning by pushing changes inside `daily/` directly to `main`, following [daily/AGENTS.md](daily/AGENTS.md) (it must only touch `daily/`). When a push lands on `main`, `.github/workflows/daily.yml` checks every day and pushes the built files to the `gh-pages` branch, which GitHub Pages serves at `skyslip.thecuriousengineer.dev`:
 
 - `latest.json`, the last 7 days, for the app.
 - `rss.xml`, the last 14 days, for feed readers.
 - `index.html`, which sends a visitor to the product page, and `CNAME`, which holds the domain.
 
-A day that fails the checks isn't published, so the last good feed stays up. None of this releases the app: that only happens from `main`, and `daily/` isn't among the paths that ship.
+A day that fails the checks isn't published, so the last good feed stays up. None of this releases the app: `daily/` isn't among the paths in `.github/workflows/release.yml` that trigger a release.
 
 ```sh
 node scripts/daily/build.mjs              # check every day
@@ -112,7 +112,7 @@ node scripts/daily/build.mjs /tmp/site    # and build the files
 node --test scripts/daily/build.test.mjs
 ```
 
-Versions up to 1.0.9 read `thecuriousengineer.dev/daily/latest.json`. A workflow in the blog's repo copies `latest.json` and `rss.xml` there, so they keep getting the news a little later than the app does here.
+Versions up to 1.0.9 read `thecuriousengineer.dev/daily/latest.json`. A temporary workflow in the blog's repo copies `latest.json` there while they update to a newer version.
 
 ## What's new
 

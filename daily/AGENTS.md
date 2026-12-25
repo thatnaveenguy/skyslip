@@ -1,6 +1,6 @@
 # Daily AI news: how to add a day
 
-This folder holds the daily AI news the app shows. Merging a day into `dev` publishes it: `.github/workflows/daily.yml` checks every day, then builds the app's feed (the last 7 days) and the RSS feed (the last 14). `CLAUDE.md` is a symlink to this file, so every agent reads the same rules.
+This folder holds the daily AI news the app shows. Pushing or merging a day onto `main` publishes it: `.github/workflows/daily.yml` checks every day, then builds the app's feed (the last 7 days) and the RSS feed (the last 14). `CLAUDE.md` is a symlink to this file, so every agent reads the same rules.
 
 ## Where a day goes
 
@@ -9,7 +9,7 @@ This folder holds the daily AI news the app shows. Merging a day into `dev` publ
 - To add a day, append it to the end of `days` in that month's file. On the first day of a new month, create the new file with `days` holding just that day.
 - Change only the day you were asked to add or fix. Never edit, reorder or delete other days.
 - One entry per date. A date must sit in its own month's file: `2026-11-27` goes in `2026-11.json`.
-- Change nothing outside this folder.
+- Change nothing outside this folder: `main` is where the app releases from, so touching anything outside `daily/` can trigger a release.
 - `date` is the day the news is published for, as `YYYY-MM-DD`.
 
 ## A day
@@ -110,9 +110,8 @@ Only these fields are allowed. Anything else, such as the old `tag` or `subitems
 - Every `url` must start with `https://`.
 - Say what's a rumour, self-reported, or unconfirmed—and put short caveats like `(rumour)` or `(unverified)` in `headline` or `hook` so readers actually see them, not only in `body`.
 
-## Check, then open the pull request
+## Check, then push
 
-- Run `node scripts/daily/build.mjs` from the repo's root (Node 22 or later, nothing to install). It checks every day and fails with the item and the problem if something's wrong. The same check runs on the pull request, and a day that fails it is never published.
-- Branch from the latest `dev` and open the pull request against `dev`, never `main`: `main` is where the app is released from.
-- Commit message and pull request title: `Daily: 2026-11-27`.
-- Label the pull request `daily`, which keeps it out of the app's release notes.
+- Run `node scripts/daily/build.mjs` from the repo's root (Node 22 or later, nothing to install). It checks every day and fails with the item and the problem if something's wrong. The same check runs in `.github/workflows/daily.yml`, and a day that fails it is never published.
+- Push only changes inside `daily/` to `main` (never touch app files, scripts or workflows on `main`—those trigger a release). If opening a pull request against `main` instead, label it `daily` so it stays out of the app's release notes.
+- Commit message (and pull request title, if any): `Daily: 2026-11-27`.

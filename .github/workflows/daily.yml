@@ -12,7 +12,7 @@ on:
       - '.github/workflows/daily.yml'
   push:
     branches:
-      - dev
+      - main
     paths:
       - 'daily/**'
       - 'scripts/daily/**'
@@ -59,7 +59,7 @@ jobs:
   publish:
     name: Publish
     needs: build
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/main'
     # As in a release, nothing from the repo runs next to the write token.
     runs-on: ubuntu-latest
     timeout-minutes: 5
