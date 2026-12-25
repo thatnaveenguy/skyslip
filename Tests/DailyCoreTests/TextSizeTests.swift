@@ -57,19 +57,15 @@ final class TextSizeTests: XCTestCase {
 
     func testShortcutsFollowTheTypedCharacter() {
         // US keyboard: ⌘= (⌘+ without shift), ⌘⇧= and ⌘−
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 24, characters: "="), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 24, characters: "+"), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 27, characters: "-"), -1)
-        // Keypad
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 69, characters: "+"), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 78, characters: "-"), -1)
-        // German: + has its own key; the US = key types ´, and US − types ß
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 30, characters: "+"), 1)
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 24, characters: "´"))
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 27, characters: "ß"))
+        XCTAssertEqual(TextSize.shortcutStep(characters: "="), 1)
+        XCTAssertEqual(TextSize.shortcutStep(characters: "+"), 1)
+        XCTAssertEqual(TextSize.shortcutStep(characters: "-"), -1)
+        // German: the US = key types ´, and US − types ß
+        XCTAssertNil(TextSize.shortcutStep(characters: "´"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "ß"))
         // Other ⌘ shortcuts pass through
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 8, characters: "c"))
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 12, characters: "q"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "c"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "q"))
     }
 
     func testMenuListsBiggestFirst() {

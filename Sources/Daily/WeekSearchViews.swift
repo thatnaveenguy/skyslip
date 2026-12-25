@@ -213,7 +213,6 @@ struct SearchField: NSViewRepresentable {
 struct WeekSearchList: View {
     @ObservedObject var model: NotchModel
     let results: [WeekSearch.Result]
-    let query: String
 
     var body: some View {
         let text = TextSizing(model.textSize)
@@ -223,7 +222,7 @@ struct WeekSearchList: View {
                 .foregroundStyle(Theme.muted)
                 .padding(.bottom, 14)
             if results.isEmpty {
-                Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”\(model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
+                Text("Nothing from the last week matches “\(model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines))”\(model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
                     .font(Theme.body(text.points(14)))
                     .foregroundStyle(Theme.gist)
                     .fixedSize(horizontal: false, vertical: true)

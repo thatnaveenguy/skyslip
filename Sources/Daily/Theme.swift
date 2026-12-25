@@ -67,20 +67,6 @@ extension Color {
     init(_ rgb: RGB) { self.init(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: 1) }
 }
 
-/// A rectangle with rounded bottom corners: the notch, grown.
-struct NotchShape: Shape {
-    var radius: CGFloat
-
-    var animatableData: CGFloat {
-        get { radius }
-        set { radius = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: rect)
-    }
-}
-
 extension Animation {
     /// The panel growing out of the notch, and between List and Cards: a spring
     /// with a little life in it, as the Dynamic Island has.
