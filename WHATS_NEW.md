@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in the background and the panel stays. <!-- icon: option -->
+
 ## 1.0.9
 
 - **Search the week.** Press ⌘F in the open day to find any story from the last seven days, or pick a section to see all of it. <!-- icon: magnifyingglass -->

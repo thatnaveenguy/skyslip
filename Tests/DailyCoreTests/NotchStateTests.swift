@@ -225,6 +225,44 @@ final class NotchStateTests: XCTestCase {
         }
     }
 
+    func testOpeningAPostPutsThePanelAway() {
+        var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
+        _ = state.receive(makeFeed(), canPop: true)
+        _ = state.expand()
+        let url = URL(string: "https://example.com/post")!
+
+        XCTAssertEqual(state.open(url), [.openURL(url, inBackground: false)])
+        XCTAssertEqual(state.phase, .hidden)
+    }
+
+    func testOpeningAPostKeepingThePanelLeavesTheDayAsItWas() {
+        var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
+        _ = state.receive(makePromptFeed(), canPop: true)
+        _ = state.expand()
+        state.showOlderDay()
+        state.moveCard(by: 1)
+        state.openSheet()
+        let before = state
+        let url = URL(string: "https://example.com/post")!
+
+        // One after another, on the same day and card, with its sheet still open
+        for _ in 1...2 {
+            XCTAssertEqual(state.open(url, keepingPanel: true), [.openURL(url, inBackground: true)])
+            XCTAssertEqual(state, before)
+        }
+        XCTAssertEqual(state.open(URL(string: "http://example.com/")!, keepingPanel: true), [])
+    }
+
+    func testOnlyThePulledDownDayIsKeptOpen() {
+        var state = NotchState()
+        _ = state.receive(makeFeed(), canPop: true)
+        XCTAssertEqual(state.mode, .peek)
+        let url = URL(string: "https://example.com/post")!
+
+        XCTAssertTrue(state.open(url, keepingPanel: true).contains(.openURL(url, inBackground: false)))
+        XCTAssertEqual(state.phase, .hidden)
+    }
+
     /// Two days of three prompts each.
     private func makePromptFeed() -> Feed {
         var feed = makeFeed()

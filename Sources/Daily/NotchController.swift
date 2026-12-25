@@ -921,6 +921,8 @@ final class NotchController {
     /// shows each one's number (`ListShortcut`).
     /// In Cards, Space opens the card in front, as a
     /// click on it does, and on the blog.
+    /// With ⌥ held too, each of these, and a click, opens the post in the
+    /// background and keeps the panel open, to open more.
     /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
     /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
     /// ⌘F searches the week, from List or Cards (`consumeWhileSearching`).
@@ -938,10 +940,15 @@ final class NotchController {
             return false
         }
         if event.type == .keyDown {
-            // Any key, ⌘C or ⌘+ among them, puts the badges away.
-            hideShortcutHints()
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            // ⌘1–⌘9, or ⌥⌘1–⌥⌘9 to keep the panel open
+            let listNumber = modifiers == .command || modifiers == [.command, .option]
+                ? ListShortcut.number(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) : nil
+            // Any key, ⌘C or ⌘+ among them, puts the badges away, except
+            // ⌥⌘1–⌥⌘9: they stay for the next post while the keys are held.
+            if listNumber == nil || modifiers == .command { hideShortcutHints() }
             // ⌘F: the search field, from List or Cards, over What's New too
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            if modifiers == .command,
                event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == 3 {
                 model.startSearch()
                 return true
@@ -951,20 +958,24 @@ final class NotchController {
                 return consumed
             }
             if event.modifierFlags.contains(.command) {
-                let commandAlone = event.modifierFlags.intersection([.shift, .option, .control]).isEmpty
+                let commandAlone = modifiers == .command
                 // ⌘C: the List item under the pointer, or the card in front
                 let isC = event.charactersIgnoringModifiers?.lowercased() == "c" || event.keyCode == 8
                 if isC, commandAlone, model.copyForKeyboard() { return true }
-                // ⌘1–⌘9: open that item in List
-                if commandAlone, let number = ListShortcut.number(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers),
-                   model.openListItem(number: number) { return true }
+                // ⌘1–⌘9: open that item in List, once however long it's held
+                if let listNumber {
+                    if event.isARepeat { return true }
+                    if model.openListItem(number: listNumber, keepingPanel: !commandAlone) { return true }
+                }
                 guard model.viewMode == .list,
                       let step = TextSize.shortcutStep(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) else { return false }
                 // At the biggest or smallest size, it stays there and says so.
                 model.stepTextSize(step)
                 return true
             }
-            if !event.modifierFlags.intersection([.control, .option]).isEmpty { return true }
+            // ⌃ and ⌥ keys do nothing, but for ⌥Space, below
+            let isSpace = event.keyCode == 49
+            if !modifiers.isDisjoint(with: [.control, .option]), !(isSpace && modifiers.isOptionAlone) { return true }
             // What's new sits over the day: Esc closes it, and the keys that
             // would move the day or card under it wait until it's gone.
             if model.whatsNew != nil {
@@ -975,10 +986,9 @@ final class NotchController {
                 model.showToday()
                 return true
             }
-            // Space, in Cards: the card in front. Held, it
-            // opens it once (the panel closes as it opens).
-            if event.keyCode == 49 {
-                if !event.isARepeat { model.openCardForKeyboard() }
+            // Space, in Cards: the card in front. Held, it opens it once.
+            if isSpace {
+                if !event.isARepeat { model.openCardForKeyboard(keepingPanel: modifiers.isOptionAlone) }
                 return true
             }
             // Held down, a key's repeats change the card or day without animating:
@@ -1059,7 +1069,7 @@ final class NotchController {
             model.endSearch()
             return true
         case 36, 76: // Return, Enter
-            if !event.isARepeat { model.openSearchResultForKeyboard() }
+            if !event.isARepeat { model.openSearchResultForKeyboard(keepingPanel: flags.isOptionAlone) }
             return true
         case 125, 126: // ↓, ↑
             return flags.isEmpty ? nil : false
@@ -1078,11 +1088,11 @@ final class NotchController {
     }
 
     /// ⌘ pressed or released, or another modifier with it. Held alone in List
-    /// for `ListShortcut.revealDelay`, ⌘ shows the ⌘1–⌘9 badges; anything else
-    /// hides them. The wait keeps them from flashing for ⌘C and ⌘+.
+    /// for `ListShortcut.revealDelay`, ⌘ (or ⌥⌘) shows the ⌘1–⌘9 badges; anything
+    /// else hides them. The wait keeps them from flashing for ⌘C and ⌘+.
     private func updateShortcutHints(_ flags: NSEvent.ModifierFlags) {
         let held = flags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
-        guard held == .command, model.viewMode == .list, model.whatsNew == nil else { return hideShortcutHints() }
+        guard held == .command || held == [.command, .option], model.viewMode == .list, model.whatsNew == nil else { return hideShortcutHints() }
         guard shortcutHintTimer == nil, !model.shortcutHints.shown else { return }
         let timer = Timer(timeInterval: ListShortcut.revealDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {

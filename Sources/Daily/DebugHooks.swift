@@ -13,7 +13,7 @@ import DailyCore
 ///   scripts/debug.sh key:up | key:down | key:left | key:right | key:t | key:esc | key:return | key:space | key:cmd-plus | key:cmd-minus | key:cmd-1 … key:cmd-9
 ///   scripts/debug.sh cmd:down | cmd:up   (⌘ pressed alone, or released: List's ⌘1–⌘9 badges; cmd:down captures them)
 ///   scripts/debug.sh text:large | text:medium | text:small   (the menu's List Text Size)
-///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
+///   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left; opt-click:<x>,<y> holds ⌥)
 ///   scripts/debug.sh drag:<x>,<y>,<dy>[,<ms>]   (press, move dy points down (negative is up) over ms, release)
 ///   scripts/debug.sh swipe:up | swipe:down | swipe:left | swipe:right | swipe:flick | wheel:up | wheel:down
 ///   scripts/debug.sh burst:<command>   (runs the command, capturing the screen around the panel for 0.8 s)
@@ -197,6 +197,7 @@ final class DebugHooks {
         case "cmd:up": pressCommand(down: false)
         case let hold where hold.hasPrefix("key-hold:"): self.hold(String(hold.dropFirst(9)))
         case let click where click.hasPrefix("click:"): self.click(String(click.dropFirst(6)))
+        case let click where click.hasPrefix("opt-click:"): self.click(String(click.dropFirst(10)), modifiers: .option)
         case let drag where drag.hasPrefix("drag:"): self.drag(String(drag.dropFirst(5)))
         case let swipe where swipe.hasPrefix("swipe:"): self.swipe(String(swipe.dropFirst(6)))
         case let wheel where wheel.hasPrefix("wheel:"): self.wheel(String(wheel.dropFirst(6)))
@@ -251,8 +252,13 @@ final class DebugHooks {
     }
 
     private func press(_ name: String, isARepeat: Bool = false) {
-        guard let (code, characters) = Self.keyCodes[name],
-              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: name.hasPrefix("cmd-") ? .command : [],
+        // `opt-` before any key holds ⌥ too: opt-space, opt-cmd-1
+        let holdsOption = name.hasPrefix("opt-")
+        let key = holdsOption ? String(name.dropFirst(4)) : name
+        var modifiers: NSEvent.ModifierFlags = key.hasPrefix("cmd-") ? .command : []
+        if holdsOption { modifiers.insert(.option) }
+        guard let (code, characters) = Self.keyCodes[key],
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                            timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: panel.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: isARepeat, keyCode: code)
@@ -261,12 +267,12 @@ final class DebugHooks {
     }
 
     /// A left click on the panel: a press, then a release a moment later.
-    private func click(_ point: String) {
+    private func click(_ point: String, modifiers: NSEvent.ModifierFlags = []) {
         let parts = point.split(separator: ",").compactMap { Double($0) }
         guard parts.count == 2 else { return Self.log("click needs x,y") }
         let location = panelPoint(x: parts[0], y: parts[1])
         let post = { [panel] (type: NSEvent.EventType) in
-            if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
                 NSApp.postEvent(event, atStart: false)
             }
