@@ -145,9 +145,9 @@ final class NotchController {
         self.model = model
         self.statusItem = MenuBarStatusItem(model: model)
         let hosting = FirstMouseHostingView(rootView: NotchRootView(model: model))
+        hosting.onAccessibilityRead = { [weak self] in self?.dayWasRead = true }
         hosting.sizingOptions = []
         panel.contentView = hosting
-        hosting.onAccessibilityRead = { [weak self] in self?.dayWasRead = true }
         model.canPop = { [weak panel] in panel?.isOnActiveSpace ?? false }
         // Menus post these on the main thread; a nil queue runs them there and
         // then, before the menu draws.
