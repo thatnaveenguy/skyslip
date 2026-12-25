@@ -14,6 +14,9 @@ description: Checklist for opening, updating and finishing a SkySlip pull reques
 
 - Open it against `dev`: `gh pr create --base dev`. Never against `main`, unless I ask.
 - When it changes what the app looks like, include before and after screenshots (render both with `--snapshot`).
+- Upload screenshots with `gh pr create` or `gh pr edit <n>` and `--attach <file>` (gh 2.99 or later). Reference each one as `![Before](./before.png)` in the `--body-file`, and gh rewrites the link to the uploaded copy (Markdown only, not `<img src>`).
+- For side-by-side screenshots at a fixed width, read the uploaded URLs back with `gh pr view <n> --json body -q .body`, put them in a `<table>` of `<img src="<url>" width="300">`, and run `gh pr edit <n> --body-file <file>` again.
+- Never commit screenshots to a branch (such as `pr-assets/*`) to host them.
 - Put `[minor]` or `[major]` in the title for a bigger version bump; the release reads every commit since the last tag.
 - Never push to a branch whose PR is merged or closed; commits pushed there never reach `dev`. The `.githooks/pre-push` git hook blocks it (enable once per clone with `git config core.hooksPath .githooks`). Branch from the latest `dev`, cherry-pick, and open a new PR.
 
