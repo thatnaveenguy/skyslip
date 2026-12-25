@@ -123,6 +123,31 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(DayFormat.weekday("not-a-date"), "not-a-date")
     }
 
+    /// Days are read by hand for speed, so check them against the formatter that
+    /// reads everything else: every month and day number, real or not.
+    func testReadsDaysAsAFormatterDoes() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        for year in [1600, 1900, 1969, 2000, 2024, 2025, 2026, 2027, 2028, 2100, 9999] {
+            for month in 0...13 {
+                for dayOfMonth in 0...32 {
+                    let day = String(format: "%04d-%02d-%02d", year, month, dayOfMonth)
+                    XCTAssertEqual(DayFormat.noon(day), formatter.date(from: "\(day) 12:00"), day)
+                }
+            }
+        }
+    }
+
+    func testLeavesOtherShapesToTheFormatter() {
+        for day in ["", "2026-11", "2026-1-5", "2026-11-29 ", " 2026-11-29", "2026/11/29", "2026-11-291", "20261-11-29", "２０２６-11-29", "1582-10-10"] {
+            XCTAssertNil(DayFormat.noon(day), day)
+        }
+        XCTAssertEqual(DayFormat.short("2026-1-5"), "Mon 5 Jan")
+        XCTAssertEqual(DayFormat.short("2026-02-30"), "2026-02-30 2026-02-30")
+    }
+
     func testIsSafeHTTPSOnlyAcceptsHTTPSWithHost() {
         XCTAssertTrue(URL(string: "https://thecuriousengineer.dev/daily/")!.isSafeHTTPS)
         XCTAssertTrue(URL(string: "HTTPS://X.COM/handle/status/1")!.isSafeHTTPS)
