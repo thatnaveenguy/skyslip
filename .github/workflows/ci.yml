@@ -17,8 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Two jobs side by side: the bundle is a universal release build, so it reuses
+  # nothing from the debug build the tests need, and used to wait for it.
   test:
-    name: Build, test, bundle
+    name: Test
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -36,12 +38,9 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # No .build cache: the package has no dependencies to download, and a fresh
-      # checkout gives every source file a new modification time, so SwiftPM
-      # would recompile everything anyway.
-      - name: Build
-        run: swift build
-
+      # No .build cache: a fresh checkout gives every source file a new
+      # modification time, so SwiftPM would recompile everything anyway.
+      # `swift test` builds every target, the app included.
       - name: Test
         run: swift test
 
@@ -70,6 +69,17 @@ jobs:
           "$WORK/scripts/whats-new.sh" check
           test "$("$WORK/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
           test "$("$WORK/scripts/whats-new.sh" notes 0.1.0)" = '- **C.** d.'
+
+  bundle:
+    name: Bundle
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Don't leave the token in .git/config while package code runs.
+          persist-credentials: false
 
       - name: Bundle the app
         # The same universal, ad-hoc signed build a release makes.
