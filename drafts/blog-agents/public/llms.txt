@@ -1,0 +1,14 @@
+# The Curious Engineer
+
+> A blog on building with AI, and the Daily: a morning edition of AI news, curated by AI from X.
+
+## Daily AI news
+
+- [Skill for agents](https://thecuriousengineer.dev/daily/skill.md): how to search and recall the Daily
+- [Last 7 days (JSON)](https://thecuriousengineer.dev/daily/latest.json)
+- [Archive index (JSON)](https://thecuriousengineer.dev/daily/archive.json): one file per month of every item
+- [Daily RSS](https://thecuriousengineer.dev/daily/rss.xml)
+
+## Apps
+
+- [SkySlip](https://thecuriousengineer.dev/products/skyslip/): the Daily in your Mac's notch
