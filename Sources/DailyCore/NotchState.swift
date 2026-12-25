@@ -168,11 +168,14 @@ public struct NotchState: Equatable, Sendable {
         return collapse()
     }
 
+    /// Pulls the day down. The notch is about today, so reopening starts there,
+    /// wherever they'd paged back to, unless `day` says otherwise (the day being
+    /// read aloud).
     @discardableResult
-    public mutating func expand() -> [Effect] {
-        guard feed != nil else { return [] }
-        // The notch is about today: reopening starts there, wherever they'd paged back to.
-        if dayIndex != 0 { show(day: 0) }
+    public mutating func expand(day: Int = 0) -> [Effect] {
+        guard let feed else { return [] }
+        let day = feed.days.indices.contains(day) ? day : 0
+        if dayIndex != day { show(day: day) }
         var effects = markRead()
         effects += transition(to: .expanded)
         return effects
@@ -231,6 +234,15 @@ public struct NotchState: Equatable, Sendable {
         cardIndex = next
         isSheetOpen = false
         return true
+    }
+
+    /// Shows the card at `index` (the one being read aloud), coming from the
+    /// direction it's in, as a move would.
+    public mutating func showCard(_ index: Int) {
+        guard cards.indices.contains(index), index != cardIndex else { return }
+        cardStep = index > cardIndex ? 1 : -1
+        cardIndex = index
+        isSheetOpen = false
     }
 
     /// "Show full prompt" or "Show full story": only on the expanded day.

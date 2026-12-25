@@ -30,6 +30,8 @@ struct NotchRootView: View {
         // settled hidden shape behind the physical notch snaps without fading.
         .opacity(model.placement == .notch && model.isHiddenSettled ? 0 : 1)
         .onChange(of: model.mode, initial: true) { _, mode in shownMode = mode }
+        // The player comes and goes: the pill stays up while a day is read aloud.
+        .animation(reduceMotion ? .reducedMotion : .panelOpen, value: model.listening != nil)
         .environment(\.openURL, OpenURLAction { url in
             model.follow(url)
             return .handled
@@ -51,12 +53,14 @@ struct NotchRootView: View {
     }
 
     private var notchBody: some View {
-        let size = model.mode == .hidden
+        // Put away while a day is read aloud, it's the pill, not the bare notch.
+        let bare = model.mode == .hidden && model.listening == nil
+        let size = bare
             ? CGSize(width: model.geometry.notchWidth, height: model.geometry.notchHeight)
             : NotchLayout.size(for: model.mode, model: model)
         let shape = NotchShape(radius: NotchLayout.cornerRadius(for: model.mode, placement: .notch))
         return ZStack(alignment: .top) {
-            if model.mode != .hidden || model.geometry.hasNotch {
+            if !bare || model.geometry.hasNotch {
                 shape.fill(Color.black)
             }
             content
@@ -96,13 +100,22 @@ struct NotchRootView: View {
 
     @ViewBuilder private var content: some View {
         if let feed = model.feed {
-            switch model.mode {
-            case .hidden: Color.clear
-            case .pill: PillView(model: model, day: feed.latest)
-            case .peek: PeekView(model: model, day: feed.latest)
-            case .expanded:
-                if let day = model.day { ExpandedView(model: model, feed: feed, day: day) }
+            if let listening = model.listening, model.placement == .notch, model.mode == .hidden || model.mode == .pill {
+                // One view for both, so hovering it doesn't fade it out and in again.
+                ListenPill(model: model, listening: listening)
+            } else {
+                modeContent(feed)
             }
+        }
+    }
+
+    @ViewBuilder private func modeContent(_ feed: Feed) -> some View {
+        switch model.mode {
+        case .hidden: Color.clear
+        case .pill: PillView(model: model, day: feed.latest)
+        case .peek: PeekView(model: model, day: feed.latest)
+        case .expanded:
+            if let day = model.day { ExpandedView(model: model, feed: feed, day: day) }
         }
     }
 }
@@ -113,6 +126,12 @@ struct NotchMenu: View {
     @ObservedObject var model: NotchModel
 
     var body: some View {
+        if let listening = model.listening {
+            Button(listening.isPaused ? "Resume Listening" : "Pause Listening") { model.toggleListening() }
+            Button("Stop Listening") { model.stopListening() }
+        } else if let day = model.day {
+            Button("Listen to \(DayFormat.weekday(day.date))") { model.listen() }
+        }
         Toggle("Open at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
         Button(model.movePlacementTitle) {
             model.setPlacement(model.placement == .menuBar ? .notch : .menuBar)
@@ -335,6 +354,12 @@ struct ExpandedView: View {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: model.whatsNew)
+            if model.viewMode == .list, let listening = model.listening {
+                PlayerBar(model: model, listening: listening)
+                    .padding(.horizontal, NotchLayout.Cards.inset)
+                    .padding(.top, 6)
+                    .padding(.bottom, NotchLayout.Cards.inset - 6)
+            }
         }
         .id(day.date)
         .transition(.opacity)
@@ -401,6 +426,9 @@ struct DayNav: View {
                 }
                 Spacer()
                 HStack(spacing: 14) {
+                    if model.listening == nil {
+                        ListenButton(model: model, compact: model.viewMode == .cards && model.dayIndex >= 2)
+                    }
                     if let newer = feed.newer(than: model.dayIndex) {
                         link("\(DayFormat.weekdayShort(feed.days[newer].date)) ›", help: "Next day, \(label(feed.days[newer].date)) (→)") { model.showNewerDay() }
                     }
@@ -480,18 +508,17 @@ struct DailyList: View {
 
     @ViewBuilder private var scrolled: some View {
         if isSnapshot {
-            if snapshotListEnd {
-                // The panel's height, with the List's end at the bottom of it
-                GeometryReader { space in
-                    content.fixedSize(horizontal: false, vertical: true)
-                        .frame(width: space.size.width, height: space.size.height, alignment: .bottom)
-                }
-                .clipped()
-            } else {
-                content.frame(maxHeight: .infinity, alignment: .top).clipped()
+            // The panel's height (less the player's, while a day is read aloud),
+            // with the List's start or end in it
+            GeometryReader { space in
+                content.fixedSize(horizontal: false, vertical: true)
+                    .frame(width: space.size.width, height: space.size.height, alignment: snapshotListEnd ? .bottom : .top)
             }
+            .clipped()
         } else {
+            // Follows the story being read aloud, as Cards does.
             ResponsiveScrollView(contentKey: contentKey,
+                                 scrollTo: model.listening?.current?.card,
                                  onPointer: { [weak model] point in model?.pointerMovedInList(point) },
                                  onMake: { [weak model] scroll in model?.listScrollView = scroll }) { content }
         }
@@ -508,12 +535,15 @@ struct DailyList: View {
         var search: [WeekSearch.Result]?
         var query: String
         var section: String?
+        /// The story being read aloud, whose dot is a waveform.
+        var reading: Int?
     }
 
     private var contentKey: ContentKey {
         let results = model.searchResults
         return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
-                          search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection)
+                          search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection,
+                          reading: model.listening?.current?.card)
     }
 
     private var content: some View {
@@ -566,6 +596,7 @@ struct DailyList: View {
                 .padding(.bottom, 16)
 
                 let firstNumbers = Self.firstIndices(of: day.sections)
+                let reading = model.listening?.current?.card
                 ForEach(Array(day.sections.enumerated()), id: \.element.id) { sectionIndex, section in
                     Section {
                         // IDs must be unique across the whole stack, not just the section,
@@ -573,9 +604,7 @@ struct DailyList: View {
                         ForEach(section.items.indices.map { ("\(section.heading)-\($0)", $0, section.items[$0]) }, id: \.0) { _, index, item in
                             // 32pt between posts, and 45pt from a post to the
                             // next section's label, as on the blog
-                            ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize),
-                                    shortcut: ListShortcut.number(forItemAt: firstNumbers[sectionIndex] + index))
-                                .padding(.bottom, text.spacing(32))
+                            row(item, in: section, at: firstNumbers[sectionIndex] + index, reading: reading)
                         }
                     } header: {
                         Text(section.heading.uppercased()).kerning(0.6)
@@ -595,6 +624,15 @@ struct DailyList: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
+    }
+
+    /// The item at `number` in the day (from 0, in page order), marked so the
+    /// List can scroll to it while it's read aloud.
+    private func row(_ item: Feed.Item, in section: Feed.Section, at number: Int, reading: Int?) -> some View {
+        ItemRow(model: model, item: item, colour: section.mark, panel: section.shades.first, sizes: .list.scaled(model.textSize),
+                isBeingRead: number == reading, shortcut: ListShortcut.number(forItemAt: number))
+            .padding(.bottom, text.spacing(32))
+            .responsiveScrollTarget(number)
     }
 
     /// Where each section's first item sits in the day, from 0, in page order.
@@ -626,15 +664,19 @@ struct DailyList: View {
 struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable {
     let content: Content
     let contentKey: Key
+    /// The row (marked with `responsiveScrollTarget`) to bring into view, a
+    /// quarter of the way down: the story being read aloud.
+    var target: Int?
     var onPointer: ((CGPoint?) -> Void)?
     /// Hears the scroll view once it's made, for scrolling it from the keyboard.
     var onMake: ((NSScrollView) -> Void)?
 
-    init(contentKey: Key, onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
+    init(contentKey: Key, scrollTo target: Int? = nil, onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.contentKey = contentKey
         self.onPointer = onPointer
         self.onMake = onMake
         self.content = content()
+        self.target = target
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -677,10 +719,13 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         // The environment is handed down whole; these are the parts that can
         // change while the List is up.
         let key = ContentKey(content: contentKey, reduceMotion: context.environment.accessibilityReduceMotion, colorScheme: context.environment.colorScheme)
-        guard key != context.coordinator.contentKey else { return }
-        context.coordinator.contentKey = key
-        context.coordinator.content = AnyView(content.environment(\.self, context.environment))
-        context.coordinator.update(scroll)
+        if key != context.coordinator.contentKey {
+            context.coordinator.contentKey = key
+            context.coordinator.content = AnyView(content.environment(\.self, context.environment))
+            context.coordinator.update(scroll)
+        }
+        // Cheap when the target hasn't moved: it returns straight away.
+        context.coordinator.scroll(scroll, to: target)
     }
 
     struct ContentKey: Equatable {
@@ -696,6 +741,13 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         var content = AnyView(EmptyView())
         var contentKey: ContentKey?
         private var observer: NSObjectProtocol?
+        /// Each marked row's top in the content, as last laid out.
+        private var tops: [Int: CGFloat] = [:]
+        private var target: Int?
+        /// The target last scrolled to, so the view moves only when it changes.
+        private var shown: Int?
+        private weak var scroll: NSScrollView?
+        private var animation: Timer?
         private var scrollObserver: NSObjectProtocol?
         /// The width the content was last laid out at.
         private var laidOutWidth: CGFloat?
@@ -728,13 +780,89 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
             // soon as the real width comes.
             guard width > 0 else { return }
             laidOutWidth = width
-            host.rootView = AnyView(content.frame(width: width))
+            host.rootView = AnyView(
+                content.frame(width: width)
+                    .coordinateSpace(name: ScrollTargetTops.space)
+                    .onPreferenceChange(ScrollTargetTops.self) { [weak self] tops in
+                        MainActor.assumeIsolated {
+                            guard let self else { return }
+                            self.tops = tops
+                            // Laid out after the target changed (the first layout):
+                            // scroll now, outside this layout pass.
+                            if self.shown != self.target {
+                                DispatchQueue.main.async { [weak self] in
+                                    guard let self, let scroll = self.scroll else { return }
+                                    self.scroll(scroll, to: self.target)
+                                }
+                            }
+                        }
+                    }
+            )
+        }
+
+        /// Brings `target`'s row a quarter of the way down, easing there unless
+        /// it's the first time (the List just opened) or Reduce Motion is on.
+        func scroll(_ scroll: NSScrollView, to target: Int?) {
+            self.scroll = scroll
+            self.target = target
+            guard let target, target != shown, let top = tops[target] else { return }
+            let first = shown == nil
+            shown = target
+            let visible = scroll.contentView.bounds.height
+            let height = scroll.documentView?.frame.height ?? 0
+            let y = min(max(0, top - visible * 0.25), max(0, height - visible))
+            animation?.invalidate()
+            animation = nil
+            let clip = scroll.contentView
+            if first || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                clip.setBoundsOrigin(NSPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(clip)
+                return
+            }
+            // An ease of its own: the clip view's animator doesn't move it here.
+            // About 21 ticks, then the timer is gone.
+            let start = clip.bounds.origin.y
+            let began = CACurrentMediaTime()
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self, weak scroll] timer in
+                MainActor.assumeIsolated {
+                    guard let scroll else { timer.invalidate(); return }
+                    let t = min(1, (CACurrentMediaTime() - began) / 0.35)
+                    let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
+                    scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: start + (y - start) * eased))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    if t >= 1 {
+                        timer.invalidate()
+                        self?.animation = nil
+                    }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            animation = timer
         }
 
         deinit {
             if let observer { NotificationCenter.default.removeObserver(observer) }
+            animation?.invalidate()
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         }
+    }
+}
+
+/// Where each row marked with `responsiveScrollTarget` starts in the content.
+struct ScrollTargetTops: PreferenceKey {
+    static let space = "ResponsiveScrollView"
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension View {
+    /// Marks a row that `ResponsiveScrollView(scrollTo:)` can bring into view.
+    func responsiveScrollTarget(_ id: Int) -> some View {
+        background(GeometryReader { row in
+            Color.clear.preference(key: ScrollTargetTops.self, value: [id: row.frame(in: .named(ScrollTargetTops.space)).minY])
+        })
     }
 }
 
@@ -763,6 +891,8 @@ struct ItemRow: View {
     /// prompt: the colour of the section's first poster in Cards.
     var panel: String? = nil
     var sizes: ItemSizes = .list
+    /// Being read aloud: its bullet is a waveform in the section's colour.
+    var isBeingRead = false
     /// Its ⌘1–⌘9 shortcut in List, shown over its dot while ⌘ is held.
     var shortcut: Int? = nil
     /// A search result's day, "Sat 28 Nov", small over its text.
@@ -818,9 +948,7 @@ struct ItemRow: View {
 
     private var storyRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Circle()
-                .fill(Theme.dark(colour))
-                .frame(width: 6, height: 6)
+            bullet
                 .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
                 .overlay(alignment: .trailing) { shortcutBadge }
             withPostCopy(lineSpacing: sizes.lineSpacing)
@@ -830,12 +958,25 @@ struct ItemRow: View {
         .dimsWhilePressed(model: model, item: item)
     }
 
+    /// The section's dot, or while it's read aloud a waveform in the section's
+    /// own colour, as wide as the dot so the text doesn't move.
+    @ViewBuilder private var bullet: some View {
+        if isBeingRead {
+            Image(systemName: "waveform")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color(hex: colour))
+                .frame(width: 6, height: 6)
+        } else {
+            Circle()
+                .fill(Theme.dark(colour))
+                .frame(width: 6, height: 6)
+        }
+    }
+
     private var promptBlock: some View {
         VStack(alignment: .leading, spacing: sizes.promptGap) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle()
-                    .fill(Theme.dark(colour))
-                    .frame(width: 6, height: 6)
+                bullet
                     .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + sizes.bulletLift }
                     .overlay(alignment: .trailing) { shortcutBadge }
                 withPostCopy(lineSpacing: sizes.promptLineSpacing)
@@ -1478,7 +1619,12 @@ struct DailyCards: View {
             }
             .frame(width: Poster.size.width, height: Poster.size.height)
             .animation(.easeOut(duration: 0.22), value: model.cardIndex)
-            KeyHint(model: model)
+            if let listening = model.listening {
+                PlayerBar(model: model, listening: listening)
+                    .frame(width: Poster.size.width)
+            } else {
+                KeyHint(model: model)
+            }
         }
     }
 }

@@ -19,6 +19,8 @@ import DailyCore
 ///   scripts/debug.sh burst:<command>   (runs the command, capturing the screen around the panel for 0.8 s)
 ///   scripts/debug.sh watch:<command>   (runs the command, logging main-thread stalls over 20 ms for 0.8 s)
 ///   scripts/debug.sh menu | menu:<item> | menu@<x>,<y>[:<item>] | menu-click@<x>,<y>[:<item>] | about | bug-url
+///   scripts/debug.sh listen | listen-toggle | listen-next | listen-prev | listen-stop
+///   scripts/debug.sh feed:<path>   (show this feed file as if just fetched; inside the container)
 ///
 /// `menu` right-clicks the middle of the shape's top, captures the menu that
 /// opens and closes it again. `menu:<item>` types the item's name, as a person
@@ -100,6 +102,12 @@ final class DebugHooks {
             MainActor.assumeIsolated { self?.run(command) }
         }
 
+        model.$listening
+            .map { $0.map { "\($0.briefing.date) story=\($0.story.map(String.init) ?? "opening") paused=\($0.isPaused)" } ?? "none" }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { Self.log("listening \($0)") }
+            .store(in: &cancellables)
         Publishers.CombineLatest(model.$state, model.$viewMode)
             .map { state, view in (state.mode, view, state.dayIndex, state.cardIndex, state.isSheetOpen) }
             .removeDuplicates { $0 == $1 }
@@ -158,6 +166,12 @@ final class DebugHooks {
         case "menubar": model.setPlacement(.menuBar)
         case "notch": model.setPlacement(.notch)
         case "swap-arrows": model.cardArrowKeys = model.cardArrowKeys.swapped
+        case "listen": model.listen()
+        case "listen-toggle": model.toggleListening()
+        case "listen-next": model.listenNext()
+        case "listen-prev": model.listenPrevious()
+        case "listen-stop": model.stopListening()
+        case let path where path.hasPrefix("feed:"): loadFeed(String(path.dropFirst(5)))
         case let size where size.hasPrefix("text:"):
             if let value = TextSize(rawValue: String(size.dropFirst(5))) { model.textSize = value } else { Self.log("unknown text size \(size)") }
         case "capture": capture("manual")
@@ -211,6 +225,17 @@ final class DebugHooks {
         "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
         "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
     ]
+
+    /// Shows the feed in this file as if it had just been fetched (for a new
+    /// day arriving). The file must be inside the app's container.
+    private func loadFeed(_ path: String) {
+        do {
+            model.show(try Feed.decode(Data(contentsOf: URL(fileURLWithPath: path))))
+            Self.log("feed loaded \(path), latest \(model.feed?.latest.date ?? "none")")
+        } catch {
+            Self.log("feed \(path) failed: \(error)")
+        }
+    }
 
     /// The left ⌘ key pressed alone, or released, as a modifier change. Pressed,
     /// it captures once List's badges have had time to show.

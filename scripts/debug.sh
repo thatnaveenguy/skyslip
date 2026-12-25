@@ -16,6 +16,8 @@
 #   scripts/debug.sh menu|menu:<item>|about|bug-url   (menu:<item> opens that item's submenu too)
 #   scripts/debug.sh menu@<x>,<y>[:<item>]   (right-clicks that point, from the black shape's top-left: a story's own menu)
 #   scripts/debug.sh menu-click@<x>,<y>[:<item>]   (left-clicks that point, for a menu a button opens such as "+3 more"; :<item> chooses that item with ↓ and Return)
+#   scripts/debug.sh listen|listen-toggle|listen-next|listen-prev|listen-stop   (Listen: read the day aloud)
+#   scripts/debug.sh feed:<path>   (show a feed file as if just fetched; inside the app's container)
 #   scripts/debug.sh check-updates|windows|quit
 #   scripts/debug.sh whats-new   (the menu's What's New in …)
 #   scripts/debug.sh whats-new-seen:<version>|whats-new-seen:none   (pretend this Mac last read that version's notes)

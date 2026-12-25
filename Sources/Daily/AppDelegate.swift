@@ -68,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
+    /// Quitting stops a day being read aloud mid-sentence.
+    func applicationWillTerminate(_ notification: Notification) {
+        model.stopListening()
+    }
+
     /// Re-opening the app from Spotlight or Applications while it's already
     /// running opens the day's view — handy both for quick access and as an
     /// escape hatch to right-click "Move to Menu Bar" if another app covers the notch.

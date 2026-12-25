@@ -6,6 +6,7 @@ import DailyCore
 //   Daily                       run the app (no Dock icon; lives in the notch)
 //   Daily --reset               forget what was read, so today pops again
 //   Daily --snapshot <dir>      render every state to PNGs and exit (for checks and PRs)
+//   Daily --speak <dir>         render Listen's audio for the latest day and exit (debug builds)
 
 MainActor.assumeIsolated {
     let arguments = CommandLine.arguments
@@ -21,6 +22,9 @@ MainActor.assumeIsolated {
     #if DEBUG
     if let index = arguments.firstIndex(of: "--snapshot") {
         exit(Snapshot.run(arguments: Array(arguments[(index + 1)...])))
+    }
+    if let index = arguments.firstIndex(of: "--speak") {
+        exit(Speak.run(arguments: Array(arguments[(index + 1)...])))
     }
     #endif
     if arguments.contains("--reset") {

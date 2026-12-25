@@ -194,16 +194,16 @@ final class NotchController {
             .sink { [weak self] placement in self?.applyPlacement(placement) }
             .store(in: &cancellables)
         // Open, the panel fits List and Cards both (`NotchLayout.panelSize`), and
-        // is a little taller while the "Showing …" line is up. Switching between
-        // List and Cards never resizes it. `@Published` sends in `willSet` (before
-        // storing); resizing the panel synchronously inside `willSet` triggers
+        // is a little taller while the "Showing …" line is up, or Listen's player
+        // is. Switching between List and Cards never resizes it. `@Published`
+        // sends in `willSet` (before storing); resizing the panel synchronously inside `willSet` triggers
         // `NSHostingView` layout while the old value is still stored, which
         // consumes SwiftUI's pending redraw and leaves the change stuck until the
         // next one. `.receive(on: DispatchQueue.main)` runs after the new values are stored.
-        Publishers.CombineLatest(model.$state, model.$waitingStatus.map { $0 != nil })
-            .map { [unowned model] state, waiting -> CGSize? in
+        Publishers.CombineLatest3(model.$state, model.$waitingStatus.map { $0 != nil }, model.$listening.map { $0 != nil })
+            .map { [unowned model] state, waiting, listening -> CGSize? in
                 guard state.mode == .expanded else { return nil }
-                return NotchLayout.panelSize(for: .expanded, model: model, showsWaitingLine: state.dayIndex == 0 && waiting)
+                return NotchLayout.panelSize(for: .expanded, model: model, showsWaitingLine: state.dayIndex == 0 && waiting, showsPlayer: listening)
             }
             .removeDuplicates()
             .dropFirst()
@@ -245,6 +245,15 @@ final class NotchController {
                     self.panel.invalidateShadow()
                 }
             }
+            .store(in: &cancellables)
+        // While a day is read aloud, its pill stays up when the notch is put away,
+        // and takes clicks there.
+        model.$listening
+            .map { $0 != nil }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateMouseEvents() }
             .store(in: &cancellables)
         Publishers.CombineLatest(
             model.$state.map(\.dayIndex).removeDuplicates(),
@@ -654,12 +663,19 @@ final class NotchController {
         // rebuild the views at the final state. If it ran normally, nothing changes.
         scheduleRebuild(for: mode, wasSteadilyShown: wasSteadilyShown)
         // Hidden, it's only the notch: let clicks fall through to the menu bar.
-        panel.ignoresMouseEvents = mode == .hidden
+        updateMouseEvents(for: mode)
         if mode == .expanded {
             panel.makeKey()
         } else if panel.isKeyWindow {
             panel.resignKey()
         }
+    }
+
+    /// Hidden, the panel is only the notch, and clicks fall through to the menu
+    /// bar, unless a day is being read aloud: then it's the pill, with its button.
+    private func updateMouseEvents(for mode: NotchModel.Mode? = nil) {
+        guard model.placement == .notch else { return }
+        panel.ignoresMouseEvents = (mode ?? model.mode) == .hidden && model.listening == nil
     }
 
     /// Closing mid-fade: the fade's end does nothing, and `apply` sets the alpha.
@@ -920,7 +936,8 @@ final class NotchController {
     /// In List, ⌘1 to ⌘9 open the day's first nine items, and holding ⌘ alone
     /// shows each one's number (`ListShortcut`).
     /// In Cards, Space opens the card in front, as a
-    /// click on it does, and on the blog.
+    /// click on it does, and on the blog. While a day is read aloud (Listen),
+    /// Space plays and pauses instead, in Cards and List.
     /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
     /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
     /// ⌘F searches the week, from List or Cards (`consumeWhileSearching`).
@@ -975,10 +992,12 @@ final class NotchController {
                 model.showToday()
                 return true
             }
-            // Space, in Cards: the card in front. Held, it
-            // opens it once (the panel closes as it opens).
+            // Space: while a day is read aloud, play and pause, as a media key
+            // would; otherwise, in Cards, the card in front. Held, it acts once
+            // (the panel closes as a card opens).
             if event.keyCode == 49 {
-                if !event.isARepeat { model.openCardForKeyboard() }
+                guard !event.isARepeat else { return true }
+                if model.listening != nil { model.toggleListening() } else { model.openCardForKeyboard() }
                 return true
             }
             // Held down, a key's repeats change the card or day without animating:
@@ -1164,14 +1183,16 @@ enum NotchLayout {
         static let keyHintHeight: CGFloat = 18
     }
 
-    static func expandedSize(viewMode: ViewMode, topInset: CGFloat, placement: Placement = .notch, showsWaitingLine: Bool) -> CGSize {
+    static func expandedSize(viewMode: ViewMode, topInset: CGFloat, placement: Placement = .notch, showsWaitingLine: Bool, showsPlayer: Bool = false) -> CGSize {
         switch viewMode {
         case .list:
             return placement == .menuBar ? menuBarListSize : listSize
         case .cards:
             let waiting = showsWaitingLine ? Cards.waitingLineHeight + Cards.spacing : 0
+            // While a day is read aloud, the player takes the key hints' place.
+            let bottom = showsPlayer ? PlayerBar.height : Cards.keyHintHeight
             let height = topInset + Cards.navTop + Cards.navHeight + Cards.navBottom
-                + waiting + Poster.size.height + Cards.spacing + Cards.keyHintHeight + Cards.inset
+                + waiting + Poster.size.height + Cards.spacing + bottom + Cards.inset
             return CGSize(width: Poster.size.width + 2 * Cards.inset, height: height)
         }
     }
@@ -1182,11 +1203,12 @@ enum NotchLayout {
     /// macOS can show it moved a frame before its content is redrawn to match:
     /// the panel jumped sideways (it grows from the middle, to stay under the notch).
     @MainActor
-    static func panelSize(for mode: NotchModel.Mode, model: NotchModel, showsWaitingLine: Bool? = nil) -> CGSize {
+    static func panelSize(for mode: NotchModel.Mode, model: NotchModel, showsWaitingLine: Bool? = nil, showsPlayer: Bool? = nil) -> CGSize {
         guard mode == .expanded else { return size(for: mode, model: model) }
         let waiting = showsWaitingLine ?? model.showsWaitingLine
-        let list = size(for: .expanded, model: model, viewMode: .list, showsWaitingLine: waiting)
-        let cards = size(for: .expanded, model: model, viewMode: .cards, showsWaitingLine: waiting)
+        let player = showsPlayer ?? (model.listening != nil)
+        let list = size(for: .expanded, model: model, viewMode: .list, showsWaitingLine: waiting, showsPlayer: player)
+        let cards = size(for: .expanded, model: model, viewMode: .cards, showsWaitingLine: waiting, showsPlayer: player)
         return CGSize(width: max(list.width, cards.width), height: max(list.height, cards.height))
     }
 
@@ -1209,13 +1231,13 @@ enum NotchLayout {
 
     @MainActor
     static func size(for mode: NotchModel.Mode, model: NotchModel) -> CGSize {
-        size(for: mode, model: model, viewMode: model.viewMode, showsWaitingLine: model.showsWaitingLine)
+        size(for: mode, model: model, viewMode: model.viewMode, showsWaitingLine: model.showsWaitingLine, showsPlayer: model.listening != nil)
     }
 
     /// The size for `mode`, with the view and waiting line given: the controller
     /// passes the values being published, which the model doesn't hold yet.
     @MainActor
-    static func size(for mode: NotchModel.Mode, model: NotchModel, viewMode: ViewMode, showsWaitingLine: Bool) -> CGSize {
+    static func size(for mode: NotchModel.Mode, model: NotchModel, viewMode: ViewMode, showsWaitingLine: Bool, showsPlayer: Bool) -> CGSize {
         let geometry = model.geometry
         switch mode {
         case .hidden, .pill:
@@ -1227,7 +1249,8 @@ enum NotchLayout {
             // As tall as the top story needs, up to 4 lines (a longer one ends in "…").
             return CGSize(width: peekWidth, height: model.peekHeight)
         case .expanded:
-            return expandedSize(viewMode: viewMode, topInset: model.topInset, placement: model.placement, showsWaitingLine: showsWaitingLine)
+            return expandedSize(viewMode: viewMode, topInset: model.topInset, placement: model.placement,
+                                showsWaitingLine: showsWaitingLine, showsPlayer: showsPlayer)
         }
     }
 

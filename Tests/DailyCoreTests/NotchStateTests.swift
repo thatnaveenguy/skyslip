@@ -136,6 +136,35 @@ final class NotchStateTests: XCTestCase {
         XCTAssertEqual(state.dayIndex, 0)
     }
 
+    func testExpandCanReopenOnTheDayBeingReadAloud() {
+        var state = NotchState()
+        _ = state.receive(makeFeed(), canPop: true)
+        _ = state.expand()
+        _ = state.showOlderDay()
+        state.showCard(2)
+        _ = state.collapse()
+
+        _ = state.expand(day: 1)
+        XCTAssertEqual(state.dayIndex, 1)
+        XCTAssertEqual(state.cardIndex, 2, "the same day: the card stays")
+        _ = state.collapse()
+        _ = state.expand(day: 9)
+        XCTAssertEqual(state.dayIndex, 0, "a day that isn't there: today")
+    }
+
+    func testShowCardComesFromTheDirectionItIsIn() {
+        var state = NotchState()
+        _ = state.receive(makeFeed(), canPop: true)
+        state.showCard(2)
+        XCTAssertEqual(state.cardIndex, 2)
+        XCTAssertEqual(state.cardStep, 1)
+        state.showCard(1)
+        XCTAssertEqual(state.cardIndex, 1)
+        XCTAssertEqual(state.cardStep, -1)
+        state.showCard(7)
+        XCTAssertEqual(state.cardIndex, 1, "no such card")
+    }
+
     func testSameDayFeedUpdateWithFewerCardsClampsCardIndex() {
         var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
         _ = state.receive(makeFeed(dates: ["2026-11-29"], itemCounts: [5]), canPop: true)
@@ -246,6 +275,17 @@ final class NotchStateTests: XCTestCase {
             state.closeSheet()
             XCTAssertFalse(state.isSheetOpen)
         }
+    }
+
+    func testSheetClosesWhenListeningMovesToAnotherCard() {
+        var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
+        _ = state.receive(makePromptFeed(), canPop: true)
+        _ = state.expand()
+        state.openSheet()
+        state.showCard(state.cardIndex)
+        XCTAssertTrue(state.isSheetOpen, "still reading this card")
+        state.showCard(state.cardIndex + 1)
+        XCTAssertFalse(state.isSheetOpen)
     }
 
     func testSheetClosesWhenTheCardOrDayChanges() {

@@ -45,7 +45,17 @@ final class ListShortcutHints: ObservableObject {
 final class NotchModel: ObservableObject {
     typealias Mode = NotchMode
 
-    @Published private(set) var state: NotchState
+    @Published private(set) var state: NotchState {
+        didSet {
+            // Listen reads the day on screen: paging to another day, or a new
+            // edition arriving, stops it.
+            if let listening, state.day?.date != listening.briefing.date {
+                stopListening(because: "the day changed to \(state.day?.date ?? "none")")
+            }
+        }
+    }
+    /// The day being read aloud, if it is (Listen).
+    @Published private(set) var listening: Listening?
     /// List or Cards. Change it with `switchView(to:)`, which makes room first.
     @Published private(set) var viewMode: ViewMode {
         didSet {
@@ -305,6 +315,8 @@ final class NotchModel: ObservableObject {
     private var copiedTimer: Task<Void, Never>?
     private var textSizeLimitTimer: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    /// Exists only while a day is being read aloud.
+    private var listener: Listener?
     private var dragOut: DragOut?
 
     init(preferences: Preferences, client: FeedClient?) {
@@ -497,7 +509,9 @@ final class NotchModel: ObservableObject {
     // MARK: What people do
 
     func expand() {
-        mutate { $0.expand() }
+        // While a day is read aloud, open on it rather than on today.
+        let day = listening.flatMap { listening in feed?.days.firstIndex { $0.date == listening.briefing.date } } ?? 0
+        mutate { $0.expand(day: day) }
         syncIdleRetry()
     }
 
@@ -911,6 +925,64 @@ final class NotchModel: ObservableObject {
         open(url)
     }
 
+    // MARK: Listen
+
+    /// Reads the day on screen aloud, from the top. Only ever on a press: the
+    /// app never starts talking on its own.
+    func listen() {
+        guard let day else { return }
+        stopListening(because: "restarted")
+        let listener = Listener(briefing: Briefing(day: day))
+        listener.onStory = { [weak self, weak listener] story in
+            guard let self, let listener, listener === self.listener else { return }
+            self.listening?.story = story
+            self.listening?.isPaused = listener.isPaused
+            if story != nil, let card = self.listening?.current?.card { self.state.showCard(card) }
+            DebugHooks.log("listen story \(story.map(String.init) ?? "opening") card \(self.listening?.current?.card ?? -1)")
+        }
+        listener.onFinish = { [weak self, weak listener] in
+            guard let self, let listener, listener === self.listener else { return }
+            self.stopListening(because: "finished")
+        }
+        self.listener = listener
+        listening = Listening(briefing: listener.briefing)
+        DebugHooks.log("listen start \(day.date), \(listener.briefing.stories.count) stories")
+        listener.play(from: nil)
+    }
+
+    /// Play/pause, from the player, the menu or Space.
+    func toggleListening() {
+        guard let listener else { return }
+        if listener.isPaused { listener.resume() } else { listener.pause() }
+        listening?.isPaused = listener.isPaused
+        DebugHooks.log("listen \(listener.isPaused ? "paused" : "resumed")")
+    }
+
+    func listenNext() {
+        guard let listener, listener.next() else { return }
+        listening?.isPaused = false
+    }
+
+    func listenPrevious() {
+        guard let listener else { return }
+        listener.previous()
+        listening?.isPaused = false
+        listening?.story = listener.story
+    }
+
+    /// Stops reading and lets the synthesizer go: nothing of Listen is left running.
+    func stopListening() {
+        stopListening(because: "stopped")
+    }
+
+    private func stopListening(because reason: String) {
+        guard listener != nil || listening != nil else { return }
+        listener?.stop()
+        listener = nil
+        listening = nil
+        DebugHooks.log("listen stop (\(reason))")
+    }
+
     // MARK: Release schedule
 
     /// Applies the local 9:00 AM release gate to `rawFeed`, updates `waitingStatus`,
@@ -1078,6 +1150,8 @@ final class NotchModel: ObservableObject {
         draggedCard: Int? = nil,
         textSize: TextSize = .default,
         textSizeLimit: TextSize.Limit? = nil,
+        listening: Listening? = nil,
+        geometry: NotchGeometry = .preview,
         whatsNew: WhatsNew.Sheet? = nil,
         shortcutHints: Bool = false,
         search: String? = nil,
@@ -1094,6 +1168,8 @@ final class NotchModel: ObservableObject {
         model.state = NotchState.preview(feed: feed, mode: mode, cardIndex: cardIndex, dayIndex: dayIndex, unread: unread, sheetOpen: sheetOpen)
         model.viewMode = viewMode
         model.waitingStatus = waitingStatus
+        model.geometry = geometry
+        model.listening = listening
         model.hoveredItem = hovered
         if copied {
             // Cards: the card shown. List: the first prompt.

@@ -164,8 +164,7 @@ enum Snapshot {
             if baseName.hasSuffix("-open"), feed.days.indices.contains(long.at.day), feed.days[long.at.day].cards.indices.contains(long.at.card) {
                 model.toggleListPrompt(feed.days[long.at.day].cards[long.at.card].item.title)
             }
-            let view = scene(model, unread: unread, count: feed.latest.count, listEnd: listEnd)
-            guard write(view, name: name, to: out) else { return 1 }
+            guard write(scene(model, unread: unread, count: feed.latest.count, listEnd: listEnd), name: name, to: out) else { return 1 }
         }
 
         // What's new from the right-click menu: one version (read up to
@@ -213,6 +212,31 @@ enum Snapshot {
             .environment(\.colorScheme, .dark)
             .environment(\.isSnapshot, true)
             guard write(view, name: name, to: out) else { return 1 }
+        }
+
+        // Listen: a day read aloud. The pill stays up while the notch is put away,
+        // and the player takes the key hints' place; Cards shows the story being read.
+        let briefing = Briefing(day: feed.latest)
+        let darkInk = today.firstIndex { $0.section.hasDarkInk && !$0.item.isPrompt } ?? 0
+        let noNotch = NotchGeometry(notchWidth: 0, notchHeight: 24)
+        // name, mode, view, story (nil: the opening line), paused, placement, geometry
+        let listening: [(String, NotchModel.Mode, ViewMode, Int?, Bool, Placement, NotchGeometry)] = [
+            ("8a-listen-pill", .hidden, .cards, darkInk, false, .notch, .preview),
+            ("8b-listen-pill-paused", .hidden, .cards, darkInk, true, .notch, .preview),
+            ("8c-listen-pill-no-notch", .hidden, .cards, 0, false, .notch, noNotch),
+            ("8d-listen-cards-opening", .expanded, .cards, nil, false, .notch, .preview),
+            ("8e-listen-cards-top-story", .expanded, .cards, 0, false, .notch, .preview),
+            ("8f-listen-cards-dark-ink", .expanded, .cards, darkInk, false, .notch, .preview),
+            ("8g-listen-cards-paused-last", .expanded, .cards, briefing.stories.count - 1, true, .notch, .preview),
+            ("8h-listen-list", .expanded, .list, 2, false, .notch, .preview),
+            ("8h2-listen-cards-prompt", .expanded, .cards, briefing.stories.firstIndex(where: \.isPrompt), false, .notch, .preview),
+            ("8i-listen-menubar-cards", .expanded, .cards, darkInk, false, .menuBar, .preview),
+        ]
+        for (name, mode, viewMode, story, paused, placement, geometry) in listening {
+            let card = story.map { briefing.stories[$0].card } ?? 0
+            let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: card, unread: false, placement: placement,
+                                           listening: Listening(briefing: briefing, story: story, isPaused: paused), geometry: geometry)
+            guard write(scene(model, unread: false, count: feed.latest.count, listEnd: false), name: name, to: out) else { return 1 }
         }
         return 0
     }
