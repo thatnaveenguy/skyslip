@@ -433,7 +433,7 @@ final class DebugHooks {
     }
 
     private func captureOtherWindows() {
-        let windows = NSApp.windows.filter { $0.isVisible && $0 !== panel }
+        let windows = NSApp.windows.filter { $0.isVisible && !($0 is NotchPanel) }
         if windows.isEmpty { Self.log("no other windows") }
         for window in windows {
             let f = window.frame
@@ -448,8 +448,8 @@ final class DebugHooks {
 
     private func showAndCaptureAbout() {
         model.showAbout()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, panel] in
-            guard let about = NSApp.windows.first(where: { $0.isVisible && $0 !== panel }) else { return Self.log("no About window") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let about = NSApp.windows.first(where: { $0.isVisible && !($0 is NotchPanel) }) else { return Self.log("no About window") }
             self?.capture("about", window: about.windowNumber)
         }
     }

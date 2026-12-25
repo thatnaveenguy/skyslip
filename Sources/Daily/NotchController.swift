@@ -6,7 +6,7 @@ import SwiftUI
 /// A borderless panel that sits over the notch, above the menu bar. Nothing
 /// private: it's an ordinary window placed where the notch is. It joins every
 /// space but not full-screen ones, so it never covers a full-screen app.
-final class NotchPanel: NSPanel {
+class NotchPanel: NSPanel {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isFloatingPanel = true
@@ -26,6 +26,30 @@ final class NotchPanel: NSPanel {
     // activating the app or taking focus from what's in front.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+/// A clear, click-through window over the notch's hover zone, which says when
+/// the pointer comes in. macOS watches its edge, so a pointer moving anywhere
+/// else never wakes the app. It draws nothing. Apart from the notch panel,
+/// which is a few points smaller than the zone and changes size: a tracking
+/// area there missed a pointer resting on the zone's outer points.
+/// A `NotchPanel`, so an update waiting to install doesn't take it for an open window.
+final class HoverTrigger: NotchPanel {
+    var onEnter: (() -> Void)?
+
+    override init() {
+        super.init()
+        // Above everything: macOS doesn't say the pointer came in while another
+        // app's window is over this one. Clear and click-through, it's in nobody's way.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.maximumWindow)))
+        ignoresMouseEvents = true
+        acceptsMouseMovedEvents = false
+        setAccessibilityElement(false)
+        contentView?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override var canBecomeKey: Bool { false }
+    override func mouseEntered(with event: NSEvent) { onEnter?() }
 }
 
 /// Clicks work on the first try, without first focusing the panel.
@@ -80,6 +104,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 final class NotchController {
     private let model: NotchModel
     private let panel = NotchPanel()
+    private let hoverTrigger = HoverTrigger()
     private let statusItem: MenuBarStatusItem
     private var screen: NSScreen?
     private var localInputMonitor: Any?
@@ -94,6 +119,20 @@ final class NotchController {
     /// The wait before the pill shows for a pointer on the notch (`HoverDwell`).
     private var hoverDwell = HoverDwell()
     private var hoverTimer: Timer?
+    /// Whether the pointer-move monitors stay on after it leaves the notch.
+    private var hoverWatch = HoverWatch()
+    /// Whether `HoverTrigger` can be relied on. Until it can, the monitors stay
+    /// on while nothing is showing.
+    private var hoverProof = HoverProof() {
+        didSet {
+            if debugHooks != nil, hoverProof.isProven != oldValue.isProven { DebugHooks.log("hover trigger \(hoverProof.isProven ? "proven" : "not proven")") }
+        }
+    }
+    /// Where `HoverTrigger` is, nil in Menu Bar mode. Kept, as every move is
+    /// checked against it, and working out `hoverZone` costs more than the rest.
+    private var triggerFrame: NSRect?
+    /// `HoverTrigger` wasn't on the last Space (a full-screen app's).
+    private var triggerWasAway = false
     private var rebuildTimer: Timer?
     /// ⌘ held alone in List: the wait before its ⌘1–⌘9 badges show
     /// (`ListShortcut.revealDelay`). Nil the rest of the time.
@@ -128,6 +167,7 @@ final class NotchController {
         let hosting = FirstMouseHostingView(rootView: NotchRootView(model: model))
         hosting.sizingOptions = []
         panel.contentView = hosting
+        hoverTrigger.onEnter = { [weak self] in self?.pointerReachedNotch() }
         model.canPop = { [weak panel] in panel?.isOnActiveSpace ?? false }
         // Menus post these on the main thread; a nil queue runs them there and
         // then, before the menu draws.
@@ -295,6 +335,15 @@ final class NotchController {
         } else {
             setPanelFrame(frame(for: model.mode), display: true)
         }
+        // To whole points outwards: a little early does no harm, as `mouseMoved` decides.
+        triggerFrame = hoverZone?.integral
+        if let triggerFrame {
+            hoverTrigger.setFrame(triggerFrame, display: false)
+            hoverTrigger.orderFrontRegardless()
+        } else {
+            hoverTrigger.orderOut(nil)
+        }
+        proveHoverAgain()
     }
 
     private func resolveScreen() {
@@ -778,9 +827,13 @@ final class NotchController {
 
     /// Keeps global event monitors installed only for the phases that use them:
     /// no click monitor while collapsed, and no mouse-move monitors while empty,
-    /// showing an unread pill, or peeking before timer expiry. (Hidden monitors
-    /// mouse moves so hovering the notch reveals the pill; expanded, so clicks
-    /// beside the Cards go through: `passClicksOutsideShape`.)
+    /// showing an unread pill, or peeking before timer expiry. Hidden, they're
+    /// on only while the pointer is at the notch, once `HoverTrigger` has shown
+    /// it works on this Mac (`HoverProof`): a global mouse-moved monitor
+    /// wakes the app for every move anywhere on the Mac, and nearly all of that
+    /// is macOS handing the event over, whatever the handler does. `HoverTrigger`
+    /// starts them (`pointerReachedNotch`). (Expanded, they let clicks beside
+    /// the Cards go through: `passClicksOutsideShape`.)
     /// Takes `phase` directly because `@Published` sends in `willSet`, before
     /// `model.state` has been updated.
     private func updateMonitors(for phase: NotchState.Phase) {
@@ -826,27 +879,71 @@ final class NotchController {
             needsPointer = phase == .peeking(awaitingPointerLeave: true) || phase == .expanded
         } else {
             switch phase {
-            case .hidden, .hoveredPill, .peeking(awaitingPointerLeave: true), .expanded:
+            case .hidden:
+                // Already there (just closed, say), it won't come in again:
+                // listen for its next move. Already on, `mouseMoved` stops them.
+                needsPointer = !hoverProof.isProven || isNearNotch(NSEvent.mouseLocation) || !mouseMoveMonitors.isEmpty
+            case .hoveredPill, .peeking(awaitingPointerLeave: true), .expanded:
                 needsPointer = true
-            case .empty, .unreadPill, .peeking(awaitingPointerLeave: false):
+            case .unreadPill:
+                // A new edition: have the trigger prove itself again, so one that
+                // stopped working is noticed within a day.
+                hoverProof = HoverProof()
+                needsPointer = false
+            case .empty, .peeking(awaitingPointerLeave: false):
                 needsPointer = false
             }
         }
-        if needsPointer && !menuIsOpen {
-            if mouseMoveMonitors.isEmpty {
-                if let monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
-                    MainActor.assumeIsolated { self?.mouseMoved() }
-                }) { mouseMoveMonitors.append(monitor) }
-                if let monitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
-                    MainActor.assumeIsolated { self?.mouseMoved() }
-                    return event
-                }) { mouseMoveMonitors.append(monitor) }
-            }
-        } else if !mouseMoveMonitors.isEmpty {
-            for monitor in mouseMoveMonitors { NSEvent.removeMonitor(monitor) }
-            mouseMoveMonitors.removeAll()
-            cancelHoverTimer()
-        }
+        if needsPointer && !menuIsOpen { startPointerMonitors() } else { stopPointerMonitors() }
+    }
+
+    private func startPointerMonitors() {
+        guard mouseMoveMonitors.isEmpty else { return }
+        hoverWatch = HoverWatch()
+        if debugHooks != nil { DebugHooks.log("pointer monitors on") }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.mouseMoved() }
+        }) { mouseMoveMonitors.append(monitor) }
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.mouseMoved() }
+            return event
+        }) { mouseMoveMonitors.append(monitor) }
+    }
+
+    private func stopPointerMonitors() {
+        guard !mouseMoveMonitors.isEmpty else { return }
+        if debugHooks != nil { DebugHooks.log("pointer monitors off") }
+        for monitor in mouseMoveMonitors { NSEvent.removeMonitor(monitor) }
+        mouseMoveMonitors.removeAll()
+        cancelHoverTimer()
+    }
+
+    /// `HoverTrigger` has moved, or the Mac woke: what it did before says
+    /// nothing about now, so listen for every move until it proves itself again.
+    func proveHoverAgain() {
+        hoverProof = HoverProof()
+        updateMonitors(for: model.state.phase)
+    }
+
+    /// Back from a Space without `HoverTrigger` (a full-screen app's), it proves
+    /// itself again. On any other, it may not have heard the pointer come in
+    /// meanwhile: if it's on the notch, listen for its next move.
+    func spaceChanged() {
+        let isAway = !hoverTrigger.isOnActiveSpace
+        defer { triggerWasAway = isAway }
+        if triggerWasAway && !isAway { proveHoverAgain() } else { updateMonitors(for: model.state.phase) }
+    }
+
+    /// The pointer came into the hover zone with nothing showing. This only
+    /// starts the monitors: from here on `mouseMoved` goes by where the pointer
+    /// really is, and stops them once it's gone (`HoverWatch`). With them already on, the
+    /// pointer was there before, and its next move counts, not this.
+    private func pointerReachedNotch() {
+        hoverProof.triggerReported()
+        guard model.state.phase == .hidden, model.placement == .notch, !menuIsOpen, mouseMoveMonitors.isEmpty else { return }
+        startPointerMonitors()
+        // Dragging something across isn't hovering, as no mouse-moved events come then.
+        if NSEvent.pressedMouseButtons == 0 { mouseMoved() }
     }
 
     /// Shows the pill once the pointer has rested on the notch for a moment
@@ -858,11 +955,14 @@ final class NotchController {
     private func mouseMoved() {
         let point = NSEvent.mouseLocation
         if model.mode != .hidden { cancelHoverTimer() }
+        checkTrigger(at: point)
+        let staysOn = hoverWatch.staysOn(atNotch: model.mode != .hidden || isNearNotch(point))
+        guard staysOn || !hoverProof.isProven else { return stopPointerMonitors() }
         switch model.mode {
         case .hidden:
             // Not in a full-screen app's Space, where the panel isn't shown:
             // reaching for the menu bar there would open a pill nobody can see.
-            guard model.placement == .notch, isOnNotch(point), panel.isOnActiveSpace else { return cancelHoverTimer() }
+            guard isOnNotch(point), panel.isOnActiveSpace else { return cancelHoverTimer() }
             guard hoverTimer == nil else { return }
             let wait = hoverDwell.wait(at: ProcessInfo.processInfo.systemUptime)
             guard wait > 0 else { return model.hoverNotch() }
@@ -892,15 +992,32 @@ final class NotchController {
         }
     }
 
+    /// Checks `HoverTrigger` against where the pointer really is. Right on its
+    /// edge, macOS may round either way, so that says nothing.
+    private func checkTrigger(at point: NSPoint) {
+        guard let triggerFrame else { return }
+        if !triggerFrame.insetBy(dx: -1, dy: -1).contains(point) {
+            hoverProof.pointerMoved(inside: false)
+        } else if triggerFrame.insetBy(dx: 1, dy: 1).contains(point) {
+            hoverProof.pointerMoved(inside: true)
+        }
+    }
+
     /// The notch, or where the pill shows on a Mac without one, with a few
-    /// points to spare.
-    private func isOnNotch(_ point: NSPoint) -> Bool {
-        guard let screen else { return false }
+    /// points to spare. Nil in Menu Bar mode, where there's nothing to hover.
+    private var hoverZone: NSRect? {
+        guard let screen, model.placement == .notch else { return nil }
         let geometry = model.geometry
         let width = geometry.hasNotch ? geometry.notchWidth : NotchLayout.size(for: .pill, model: model).width
         let zone = NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - geometry.notchHeight, width: width, height: geometry.notchHeight)
-        return zone.insetBy(dx: -4, dy: -2).contains(point)
+        return zone.insetBy(dx: -4, dy: -2)
     }
+
+    private func isOnNotch(_ point: NSPoint) -> Bool { hoverZone?.contains(point) ?? false }
+
+    /// On the notch, or so close that `HoverTrigger` may already have said the
+    /// pointer came in.
+    private func isNearNotch(_ point: NSPoint) -> Bool { triggerFrame?.insetBy(dx: -1, dy: -1).contains(point) ?? false }
 
     private func cancelHoverTimer() {
         hoverTimer?.invalidate()

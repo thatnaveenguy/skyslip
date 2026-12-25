@@ -52,3 +52,72 @@ public struct HoverDwell: Equatable, Sendable {
         leftAt = now
     }
 }
+
+/// How long the app goes on hearing pointer moves once the pointer is off the
+/// notch. Starting to listen costs about as much as a few moves do, so a
+/// pointer going in and out keeps the app listening rather than starting it
+/// each time. Counted in moves, not seconds: a pointer at rest costs nothing.
+public struct HoverWatch: Equatable, Sendable {
+    /// The moves away from the notch, in a row, before it stops.
+    public static let limit = 5
+
+    private var movesAway = 0
+
+    public init() {}
+
+    /// The pointer moved. False when it's been away long enough to stop.
+    public mutating func staysOn(atNotch: Bool) -> Bool {
+        movesAway = atNotch ? 0 : movesAway + 1
+        return movesAway < Self.limit
+    }
+}
+
+/// Whether macOS tells the app when the pointer comes to the notch (the
+/// trigger), which not every macOS version or display is known to do. If it
+/// didn't, hovering would silently stop working. So the app goes on hearing
+/// every pointer move until it has seen the pointer come in from outside and
+/// the trigger say so too. If the trigger then misses a visit, it does so
+/// again. A visit wrongly taken for a miss costs those moves until the next
+/// one, never the hovering.
+public struct HoverProof: Equatable, Sendable {
+    public private(set) var isProven = false
+
+    /// The pointer has been seen outside: only from there can it come in.
+    private var seenOutside = false
+    /// It came in, and is still inside.
+    private var cameIn = false
+    /// The trigger said so, just before that or since.
+    private var reported = false
+    /// The last visit ended with no word from the trigger, which may yet come.
+    private var missed = false
+
+    public init() {}
+
+    /// The pointer moved, and is clearly inside or outside.
+    public mutating func pointerMoved(inside: Bool) {
+        if inside {
+            // Already there when first seen, it didn't come in.
+            guard seenOutside else { return }
+            cameIn = true
+            missed = false
+            if reported { isProven = true }
+        } else {
+            if cameIn && !reported {
+                missed = true
+                isProven = false
+            }
+            seenOutside = true
+            cameIn = false
+            reported = false
+        }
+    }
+
+    /// The trigger said the pointer came in: just now, just before its move is
+    /// seen, or late, about the visit that has just ended.
+    public mutating func triggerReported() {
+        reported = true
+        guard cameIn || missed else { return }
+        isProven = true
+        missed = false
+    }
+}
