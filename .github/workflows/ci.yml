@@ -39,10 +39,9 @@ jobs:
       # No .build cache: the package has no dependencies to download, and a fresh
       # checkout gives every source file a new modification time, so SwiftPM
       # would recompile everything anyway.
-      - name: Build
-        run: swift build
-
-      - name: Test
+      # Builds every target, the app included, before testing. A `swift build`
+      # step of its own only held the runner longer.
+      - name: Build and test
         run: swift test
 
       - name: Check the version script
