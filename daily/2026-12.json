@@ -4198,6 +4198,185 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-25",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Mistral released a stronger agent harness for its Vibe coding tool.",
+              "hook": "Mistral 5 Nano jumped from 31 to 42 and Flash from 43 to 47 on the Artificial Analysis Coding Agent Index from the harness update alone.",
+              "body": "Shipped one week after Mistral 5, underscoring how much coding-agent performance comes from harness design rather than model weights alone. 4.8k likes, 313 replies, 594 bookmarks.",
+              "links": [
+                {
+                  "label": "Mistral's post",
+                  "url": "https://x.com/MistralAI/status/2136113685974421903"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Vercel Labs open-sourced `vgpu` so coding agents can render and debug 3D shaders without a GPU.",
+              "hook": "It exposes the same TypeScript WebGPU API in browsers and Node.js via Dawn and a Linux CPU renderer, letting agents inspect images and test pixel values.",
+              "body": "Built for shaders on vercel.com so agents can verify visual output headlessly in GPU-less sandboxes instead of relying on manual screenshots. 383 likes, 20 replies, 396 bookmarks.",
+              "links": [
+                {
+                  "label": "Vercel Developers' post",
+                  "url": "https://x.com/vercel_dev/status/2136156187091427839"
+                },
+                {
+                  "label": "Vercel blog",
+                  "url": "https://vercel.com/blog/building-vgpu-a-webgpu-library-designed-by-and-for-agents"
+                }
+              ]
+            },
+            {
+              "headline": "Harrison Chase highlighted an architecture write-up on building persistent agents.",
+              "hook": "Le Don's write-up argues that memory, initiative, authority and crash recovery are code problems for the harness, not prompt problems.",
+              "body": "Explores why agents forget everything once their loop ends and why better models alone will not solve persistence. 82 likes, 23 replies, 99 bookmarks on Harrison Chase's post; 115 likes, 239 bookmarks on Le Don's post.",
+              "links": [
+                {
+                  "label": "Harrison Chase's post",
+                  "url": "https://x.com/hwchase17/status/2136196729888559206"
+                },
+                {
+                  "label": "Le Don's post",
+                  "url": "https://x.com/LeDonTizi/status/2135915907381657775"
+                }
+              ]
+            },
+            {
+              "headline": "Perplexity shared how its product team uses an autonomous Teammate agent to run its changelog.",
+              "hook": "Once enough launches ship, the agent updates the Google Doc, pings owners in Slack for details and resolves comments before a human final review.",
+              "body": "A concrete internal workflow for delegating recurring release documentation while keeping humans on final sign-off. 161 likes, 44 replies, 27 bookmarks.",
+              "links": [
+                {
+                  "label": "Perplexity's post",
+                  "url": "https://x.com/perplexity_ai/status/2136174455386992741"
+                }
+              ]
+            },
+            {
+              "headline": "Artificial Analysis and Hillclimb launched DeepRSI v1.1 for long-horizon ML research agents.",
+              "hook": "Agents run up to 48 hours and 3,500 turns on 13 active ML research tasks; Opus 5.6 led at 1987 Elo ($150/task) over GPT-6.3 Astra at 1794 ($790/task).",
+              "body": "Private benchmark graded by an unseen verifier covering GPU speedups, model training and algorithm optimisation; all tested models were still gaining Elo in the final 12 hours. 432 likes, 74 replies, 89 bookmarks.",
+              "links": [
+                {
+                  "label": "Artificial Analysis's post",
+                  "url": "https://x.com/ArtificialAnlys/status/2136162065693966674"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "Tencent Hunyuan released open weights for `Hy4.1 Flash`.",
+              "hook": "The 220B MoE (12B active) hits 74.9% on OSWorld 2.1 (+6.8 points), ships with day-0 vLLM and SGLang support, and is available free in OpenCode.",
+              "body": "Supports a 1M-token context window with text and image input, with gains in slides, documents, spreadsheets and single-prompt SVG and 2D frontend generation. 2.9k likes, 141 replies, 534 bookmarks; 3.3k likes on OpenCode's post.",
+              "links": [
+                {
+                  "label": "Tencent Hunyuan's post",
+                  "url": "https://x.com/TencentHunyuan/status/2135963306020180200"
+                },
+                {
+                  "label": "OpenCode's post",
+                  "url": "https://x.com/opencode/status/2136115095973532103"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "Google Antigravity updated its quota reset system and issued a holiday Gemini quota reset.",
+              "hook": "Quota resets now leave your weekly refresh schedule unchanged, paired with a holiday Gemini quota reset live in the Antigravity app.",
+              "body": "Varun Mohan confirmed the reset system change so mid-cycle resets never delay upcoming weekly refreshes. 5.2k likes, 283 replies, 524 bookmarks on Antigravity's post; 11.3k likes, 1.3k replies on Varun Mohan's post.",
+              "links": [
+                {
+                  "label": "Google Antigravity's post",
+                  "url": "https://x.com/antigravity/status/2136234006907883978"
+                },
+                {
+                  "label": "Varun Mohan's post",
+                  "url": "https://x.com/_mohansolo/status/2136233307503525904"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Greg Isenberg argued that agent-driven reverse engineering is eroding closed-source product moats.",
+              "hook": "As agents drive reverse-engineering costs toward zero, closed-source moats fade and defensible value shifts to distribution, trust, security and unique data.",
+              "body": "Applies across apps, onboarding flows, pricing pages, ad creative and content strategies wherever product value relied on information asymmetry. 802 likes, 131 replies, 1.4k bookmarks.",
+              "links": [
+                {
+                  "label": "Greg Isenberg's post",
+                  "url": "https://x.com/gregisenberg/status/2136204093592920465"
+                }
+              ]
+            },
+            {
+              "headline": "Naval Ravikant mapped out which software categories survive the AI shift.",
+              "hook": "He expects standalone tools and aggregators to vanish, SaaS and systems of record to compress into APIs, and multiplayer networks to survive.",
+              "body": "A concise market-structure thesis contrasting vulnerable utilities (such as Photoshop and Kayak) with enduring multiplayer experiences (games, social, messengers, marketplaces) as the OS fades into the background. 581 likes, 73 replies, 196 bookmarks.",
+              "links": [
+                {
+                  "label": "Naval Ravikant's post",
+                  "url": "https://x.com/naval/status/2136293319206633670"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Alex Albert",
+              "likes": 2004,
+              "prompt": "Assume the viewer has no context and will only watch the video quickly once. Stick to 2-3 ideas and explain them like you're talking to a friend. Save any punchy lines for a few big moments.",
+              "why": "Gives Claude Opus 5.6 a clearer model of a first-time viewer, producing tighter, better-paced explainer videos.",
+              "links": [
+                {
+                  "label": "Alex Albert's post",
+                  "url": "https://x.com/alexalbert__/status/2136114693060313461"
+                }
+              ]
+            },
+            {
+              "author": "Theo",
+              "likes": 388,
+              "prompt": "I am tired of our CI being so slow. I know we can make it at least 2x faster. Aim for 4x.\n\nFind places to break things up and parallelize. Use the T3 Code repo on Github for inspiration, they've managed to get releases across half a dozen platforms built in under 10 minutes.\n\nIf we're still on stock Github Actions or something similarly slow, evaluate faster platforms like Blacksmith and Depot to help speed things up even further.\n\nOpen PRs for the wins you find. Label each one \"CI Win\" at the top of the description, and clearly state the following near the top:\n\n1. The immediate improvement, i.e. \"2m31s -> 1m54s (x% reduction)\n2. Estimated time and cost savings over 30 days in the codebase (30 days: 852 hours -> 205 hours (~$85 in savings)\n3. Risk associated with merging (high, medium or low)\n\nRank all the PRs you open in your response to me, sorted by size of win and risk (high win low risk at top). If you find enough wins, ask me for permission and I'll let you start to auto merge the low risk ones",
+              "why": "Turns a coding agent loose on slow CI pipelines with concrete speed targets, 30-day cost estimates and risk-ranked PRs; Theo reported it cut one project's CI from 14 minutes to 2.5 minutes.",
+              "links": [
+                {
+                  "label": "Theo's prompt post",
+                  "url": "https://x.com/theo/status/2136193768747589704"
+                },
+                {
+                  "label": "Theo's result post",
+                  "url": "https://x.com/theo/status/2136219259483435125"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
