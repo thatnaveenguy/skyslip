@@ -8,7 +8,7 @@ Every merge to `main` publishes a new [GitHub Release](https://github.com/thatna
 
 1. Runs the tests (`swift test`). A failing test stops the release.
 2. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
-3. Builds the universal app (`scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
+3. Builds the universal app (`UNIVERSAL=1 scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
 4. Signs and notarizes it, if the signing secrets are set (see below).
 5. Packs it two ways: a disk image (`scripts/dmg.sh`) that people open and drag onto the Applications link inside, and a zip. The disk image is mounted and the app inside checked before it ships. With the signing secrets set, the disk image is signed and notarized too.
 6. Writes `install.sh`, the Terminal install (`scripts/install-script.sh`, see below), and signs the zip for updates and writes `appcast.xml` (`scripts/appcast.sh`), if the updates key is set (see below).
@@ -145,8 +145,9 @@ shasum -a 256 -c SkySlip-X.Y.Z.dmg.sha256
 ## Building a release locally
 
 ```sh
-scripts/bundle.sh                                  # version 0.1.0, build 1, from Support/Info.plist
-VERSION=0.3.1 BUILD_NUMBER=42 scripts/bundle.sh    # stamp a version
-SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
+# UNIVERSAL=1 is what releases ship: Apple silicon and Intel. Without it you get this Mac's architecture only.
+UNIVERSAL=1 scripts/bundle.sh                                  # version 0.1.0, build 1, from Support/Info.plist
+UNIVERSAL=1 VERSION=0.3.1 BUILD_NUMBER=42 scripts/bundle.sh    # stamp a version
+UNIVERSAL=1 SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
 scripts/dmg.sh                                     # build/SkySlip.dmg from build/SkySlip.app
 ```
