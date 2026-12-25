@@ -59,7 +59,7 @@ demo/make.sh
 node demo/keyframes.mjs docs/notch-demo.svg /tmp/keyframes.png
 
 # Drive and capture the real running app (debug builds only, no Screen Recording needed)
-open build/SkySlip.app --env DAILY_DEBUG=1 --env DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/live"
+scripts/launch-debug.sh live   # quits any running copy, launches build/SkySlip.app with its hooks on, and returns once it takes commands (no sleep needed)
 scripts/debug.sh expand   # also: cards, list, next, prev, older, newer, today, collapse, hover, hide, menubar, notch, capture, refresh
 scripts/debug.sh clock:2026-12-01T07:30:00+05:30   # pretend it's this time and re-evaluate the 9:00 AM release gate
 scripts/debug.sh key:up   # real key presses (key:down, key:left, key:right, key:t, key:esc, key:space to open the card in front, key:return to open the search result at the top, key:cmd-plus and key:cmd-minus for List's text size, key:cmd-f to search the week, and key:cmd-1 to key:cmd-9 to open a List item; key:up and key:down step List an item at a time as they step Cards)
