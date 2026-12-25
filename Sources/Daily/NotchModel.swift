@@ -209,8 +209,9 @@ final class NotchModel: ObservableObject {
     /// The story or prompt being dragged out of the notch, which stays where it
     /// is, dimmed, until the drag ends.
     @Published private(set) var draggedItem: Feed.Item?
-    /// ⌘F: the search field over List is open. Only while the day is pulled
-    /// down: closing the panel, switching to Cards or going to a day ends it.
+    /// ⌘F: the search field over List is open. Closing the day, switching to
+    /// Cards or going to another day ends it. Opening a result doesn't: the next
+    /// pull-down still has the results, to open more.
     @Published private(set) var isSearching = false
     /// What's typed in the search field. Kept here, not in the field, as the
     /// views are rebuilt after every change.
@@ -279,9 +280,12 @@ final class NotchModel: ObservableObject {
     /// the next timed poll.
     var didRefresh: () -> Void = {}
 
-    /// The current time and calendar, injectable for debug hooks and tests.
+    /// The current time, injectable for debug hooks and tests.
     var now: () -> Date = Date.init
-    var calendar: () -> Calendar = { .current }
+    /// Gregorian in the Mac's time zone, like the feed's dates. `.current` follows
+    /// the calendar in System Settings, where 2026 can be 2569 (Buddhist) or
+    /// 8 (Japanese), so every day looked long released or never due.
+    var calendar: () -> Calendar = { Calendar(identifier: .gregorian) }
 
     private let preferences: Preferences
     private let client: FeedClient?
