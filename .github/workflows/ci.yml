@@ -51,6 +51,18 @@ jobs:
           test "$(printf 'v0.9.4\n' | scripts/next-version.sh next minor)" = 0.10.0
           test "$(printf 'v0.9.4\n' | scripts/next-version.sh next major)" = 1.0.0
           test "$(echo 'Add a pane [minor] (#3)' | scripts/next-version.sh bump)" = minor
+          # A marker counts in a commit's title or a merged PR's, not in a description.
+          WORK="$RUNNER_TEMP/next-version"
+          mkdir -p "$WORK/scripts" && cp scripts/next-version.sh "$WORK/scripts/"
+          git init -q "$WORK"
+          commit() { git -C "$WORK" -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty "$@"; }
+          commit -m 'First'
+          git -C "$WORK" tag v0.9.4
+          commit -m 'Merge pull request #1 from a/b' -m 'Fix a typo' -m 'Not a [major] change'
+          commit -m 'Tidy up' -m 'Not a [major] change either'
+          test "$("$WORK/scripts/next-version.sh")" = 0.9.5
+          commit -m 'Merge pull request #2 from a/c' -m 'Add a pane [minor]'
+          test "$("$WORK/scripts/next-version.sh")" = 0.10.0
 
       - name: Check WHATS_NEW.md is stamped for a release
         # A PR into main releases what's under "## Next": stamp it with its
@@ -64,7 +76,10 @@ jobs:
           mkdir -p "$WORK"
           printf '# x\n\n## Next\n\n- **A.** b. <!-- icon: star -->\n\n## 0.1.0\n\n- **C.** d.\n' > "$WORK/WHATS_NEW.md"
           mkdir -p "$WORK/scripts" && cp scripts/whats-new.sh scripts/next-version.sh "$WORK/scripts/"
-          ! "$WORK/scripts/whats-new.sh" check
+          if "$WORK/scripts/whats-new.sh" check; then
+            echo "::error::whats-new.sh check passed with lines under ## Next."
+            exit 1
+          fi
           "$WORK/scripts/whats-new.sh" stamp 0.2.0
           "$WORK/scripts/whats-new.sh" check
           test "$("$WORK/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
@@ -81,17 +96,16 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/Daily"
           lipo "$APP/Contents/MacOS/Daily" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # Write to files before grepping: piping into `grep -q` under
-          # `set -o pipefail` turns an early exit into SIGPIPE (141), which `!`
-          # would negate into a false pass. `strings -` scans all sections.
+          # Files, not pipes, so a failing codesign or strings stops the step.
+          # `strings -` scans all sections.
           codesign -d --entitlements - --xml "$APP" > "$RUNNER_TEMP/entitlements.plist"
           grep -Fq '<key>com.apple.security.app-sandbox</key>' "$RUNNER_TEMP/entitlements.plist"
           strings - "$APP/Contents/MacOS/Daily" > "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'CGWindowListCreateImage' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_DEBUG' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_FEED_URL' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_UPDATES' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_UPDATE_FEED_URL' "$RUNNER_TEMP/daily.strings"
+          # `if`, not `! grep`: the shell never stops on a command that starts with `!`.
+          if grep -E 'CGWindowListCreateImage|DAILY_(DEBUG|FEED_URL|UPDATES|UPDATE_FEED_URL)' "$RUNNER_TEMP/daily.strings"; then
+            echo "::error::Debug code found in the release build."
+            exit 1
+          fi
           # What's New reads its notes from the bundle.
           cmp WHATS_NEW.md "$APP/Contents/Resources/WHATS_NEW.md"
 
@@ -126,7 +140,10 @@ jobs:
           scripts/install-script.sh "$WORK/test.zip" 0.0.0 > "$WORK/install.sh"
           sh -n "$WORK/install.sh"
           perl -ne 'if (/\$[A-Za-z_]\w*[^\x00-\x7f]/) { print "$ARGV:$.: $_"; $bad = 1 } END { exit $bad }' "$WORK/install.sh"
-          ! grep -n '@[A-Z_]*@' "$WORK/install.sh"
+          if grep -n '@[A-Z_]*@' "$WORK/install.sh"; then
+            echo "::error::install.sh has a placeholder that wasn't filled in."
+            exit 1
+          fi
           grep -q "ZIP_SHA256='$(shasum -a 256 "$WORK/test.zip" | cut -d ' ' -f 1)'" "$WORK/install.sh"
 
       - name: Pack and check the disk image

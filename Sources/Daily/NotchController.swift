@@ -971,9 +971,7 @@ final class NotchController {
                 if event.keyCode == 53 { model.closeWhatsNew() }
                 return true
             }
-            let chars = event.charactersIgnoringModifiers
-            let isNonASCII = chars?.unicodeScalars.contains(where: { !$0.isASCII }) == true
-            if chars?.lowercased() == "t" || (isNonASCII && event.keyCode == 17) {
+            if KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) == "t" {
                 model.showToday()
                 return true
             }
@@ -1046,7 +1044,7 @@ final class NotchController {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if flags.contains(.command) {
             guard let editor, flags.isDisjoint(with: [.option, .control]) else { return nil }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
             case "a": editor.selectAll(nil)
             case "x": editor.cut(nil)
             case "v": editor.pasteAsPlainText(nil)
