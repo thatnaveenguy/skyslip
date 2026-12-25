@@ -127,12 +127,20 @@ enum Snapshot {
         }
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
         let shortcuts = [(("3a10-list-shortcuts", NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
-        let all = unsized + limits + shortcuts
+        // ⌘F: the field just opened over the day, results from the whole week
+        // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
+        // then only Prompts, and nothing found in them
+        let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
+                        ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar),
+                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch)].map {
+            (($0.0, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
+        }
+        let all = unsized + limits + shortcuts + searches
         // List and the peek at the text sizes below Large: the same shots,
         // named "…-text-medium" and "…-text-small".
         let sized: Set<String> = ["2-peek", "2b-peek-short-story", "2c-peek-long-story",
                                   "3a-list", "3a2-list-prompts", "3a4-list-prompt-long", "3a5-list-prompt-long-open",
-                                  "3a6-list-story-hover", "3a7-list-prompt-hover", "3a10-list-shortcuts"]
+                                  "3a6-list-story-hover", "3a7-list-prompt-hover", "3a10-list-shortcuts", "3h2-list-search"]
         let runs = all.map { ($0, TextSize.large) } + [TextSize.medium, .small].flatMap { size in
             all.filter { sized.contains($0.0.0) }.map { ($0, size) }
         }
@@ -142,9 +150,17 @@ enum Snapshot {
             let hovered = baseName.hasSuffix("-hover") && viewMode == .list
                 ? (listEnd ? feed.latest.cards.last { $0.item.isPrompt } : feed.latest.topStory)?.item.title : nil
             let limit: TextSize.Limit? = baseName.hasSuffix("-text-smallest") ? .smallest : baseName.hasSuffix("-text-largest") ? .largest : nil
+            let search: String? = switch baseName {
+            case "3h-list-search-open", "3h7-list-search-section": ""
+            case "3h2-list-search", "3h3-list-search-shortcuts", "3h6-menubar-list-search": searchWord(in: feed)
+            case "3h4-list-search-prompt": feed.days.lazy.flatMap(\.cards).first { $0.item.isPrompt }.map { "@\($0.item.handle)" }
+            case "3h5-list-search-none", "3h8-list-search-section-none": "quantum toaster"
+            default: nil
+            }
             let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, dayIndex: day, unread: unread, copied: copied, hovered: hovered, sheetOpen: sheet, waitingStatus: waiting, placement: placement,
                                            textSize: limit == .smallest ? .small : textSize, textSizeLimit: limit,
-                                           shortcutHints: baseName.hasSuffix("-shortcuts"))
+                                           shortcutHints: baseName.hasSuffix("-shortcuts"), search: search,
+                                           searchSection: baseName.contains("-search-section") ? "Prompts of the day" : nil)
             if baseName.hasSuffix("-open"), feed.days.indices.contains(long.at.day), feed.days[long.at.day].cards.indices.contains(long.at.card) {
                 model.toggleListPrompt(feed.days[long.at.day].cards[long.at.card].item.title)
             }
@@ -277,6 +293,15 @@ enum Snapshot {
         try? png?.write(to: file)
         print(file.path)
         return true
+    }
+
+    /// A word for the search shots that finds stories on more than one day:
+    /// the first of a few names the Daily often has that does, else the top story's handle.
+    private static func searchWord(in feed: Feed) -> String {
+        for word in ["Gemini", "Claude", "OpenAI", "Opus", "agent"] {
+            if let results = WeekSearch.results(in: feed, for: word), Set(results.map(\.date)).count > 1, results.count >= 4 { return word }
+        }
+        return feed.latest.topStory.map { "@\($0.item.handle)" } ?? "AI"
     }
 
     /// The story (or prompt) card whose "@handle · link ↗ · link ↗" row is

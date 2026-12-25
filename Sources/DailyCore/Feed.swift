@@ -19,30 +19,20 @@ public extension URL {
     }
 }
 
-/// The last week of the Daily AI news, as the blog publishes it at
-/// `https://thecuriousengineer.dev/daily/latest.json` (built from
-/// `src/pages/daily/latest.json.ts` in the blog repo).
+/// The last week of the Daily AI news, as published at
+/// `Preferences.defaultFeedURL` (built from `daily/` by `scripts/daily/build.mjs`).
 public struct Feed: Codable, Equatable, Sendable {
-    /// The newest format this app understands. The blog only bumps it for a
+    /// The newest format this app understands. The feed only bumps it for a
     /// change that would break older readers; new fields are simply ignored.
     public static let supportedVersion = 1
 
     public var version: Int
     /// Up to seven days, newest first.
     public var days: [Day]
-    /// The day before the oldest one here, which only the blog has.
-    public var earlier: DayLink?
-
-    public struct DayLink: Codable, Equatable, Sendable {
-        public var date: String
-        public var url: URL
-    }
 
     public struct Day: Codable, Equatable, Sendable, Identifiable {
         /// `YYYY-MM-DD`
         public var date: String
-        /// The day's page on the blog.
-        public var url: URL
         public var sections: [Section]
         public var id: String { date }
 
@@ -74,7 +64,7 @@ public struct Feed: Codable, Equatable, Sendable {
         public var ink: String
         /// The section's colour as a small mark, when the base shade wouldn't read as one:
         /// Prompts' posters are a near-black teal, lost as a dot on the black panel, so the
-        /// feed names the teal itself. Feeds built before the blog had this leave it out.
+        /// feed names the teal itself. Older feeds leave it out.
         public var accent: String?
         /// The colour of the section's bullet in List and Peek, and of its wing on the pill.
         public var mark: String { accent ?? shades.first ?? "#8B949E" }
@@ -148,12 +138,11 @@ public struct Feed: Codable, Equatable, Sendable {
         return feed
     }
 
-    /// Drops any link, item, section, or day whose URL isn't `https://` with a
-    /// host, so a malformed or tampered feed entry can never reach `openURL`.
+    /// Drops any link or item whose URL isn't `https://` with a host, and any
+    /// section or day that leaves empty, so a malformed or tampered feed entry
+    /// can never reach `openURL`.
     private func sanitizingURLs() -> Feed {
-        let safeEarlier = earlier.flatMap { $0.url.isSafeHTTPS ? $0 : nil }
         let safeDays: [Day] = days.compactMap { day in
-            guard day.url.isSafeHTTPS else { return nil }
             let safeSections: [Section] = day.sections.compactMap { section in
                 let safeItems: [Item] = section.items.compactMap { item in
                     guard item.url.isSafeHTTPS else { return nil }
@@ -171,24 +160,15 @@ public struct Feed: Codable, Equatable, Sendable {
             clean.sections = safeSections
             return clean
         }
-        return Feed(version: version, days: safeDays, earlier: safeEarlier)
+        return Feed(version: version, days: safeDays)
     }
 
     /// Today's news: the newest day. What the pill and the pop are about.
     public var latest: Day { days[0] }
 
-    /// What "‹" leads to from the day at `index`: an older day in the feed, or
-    /// (from the oldest one) the blog's page for the day before it.
-    public enum Older: Equatable, Sendable {
-        case day(Int)
-        case blog(DayLink)
-        case none
-    }
-
-    public func older(than index: Int) -> Older {
-        if days.indices.contains(index + 1) { return .day(index + 1) }
-        if let earlier { return .blog(earlier) }
-        return .none
+    /// The older day's index, if `index` isn't already the oldest one here.
+    public func older(than index: Int) -> Int? {
+        days.indices.contains(index + 1) ? index + 1 : nil
     }
 
     /// The newer day's index, if `index` isn't already the newest.

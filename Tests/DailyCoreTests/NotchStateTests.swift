@@ -3,7 +3,7 @@ import XCTest
 @testable import DailyCore
 
 final class NotchStateTests: XCTestCase {
-    private func makeFeed(dates: [String] = ["2026-11-29", "2026-11-28"], itemCounts: [Int]? = nil, earlier: Feed.DayLink? = nil) -> Feed {
+    private func makeFeed(dates: [String] = ["2026-11-29", "2026-11-28"], itemCounts: [Int]? = nil) -> Feed {
         let counts = itemCounts ?? Array(repeating: 3, count: dates.count)
         let days = zip(dates, counts).map { date, count in
             let items = (0..<count).map { index in
@@ -18,11 +18,10 @@ final class NotchStateTests: XCTestCase {
             }
             return Feed.Day(
                 date: date,
-                url: URL(string: "https://thecuriousengineer.dev/daily/\(date)/")!,
                 sections: [Feed.Section(heading: "Top story", shades: ["#2C47D8"], ink: "#FFFFFF", items: items)]
             )
         }
-        return Feed(version: 1, days: days, earlier: earlier)
+        return Feed(version: 1, days: days)
     }
 
     func testEmptyStateIgnoresInteractionsUntilFeedArrives() {
@@ -129,7 +128,7 @@ final class NotchStateTests: XCTestCase {
         XCTAssertEqual(effects, [.markRead("2026-11-29"), .cancelPeekTimer])
 
         // Page back to yesterday, collapse, then reopen: starts on today again.
-        _ = state.showOlderDay()
+        state.showOlderDay()
         XCTAssertEqual(state.dayIndex, 1)
         XCTAssertEqual(state.collapse(), [])
         XCTAssertEqual(state.phase, .hidden)
@@ -196,15 +195,16 @@ final class NotchStateTests: XCTestCase {
         XCTAssertEqual(state.phase, .unreadPill(pendingPeek: true))
     }
 
-    func testShowOlderDayPastLastDayOpensBlogAndHides() {
-        let earlier = Feed.DayLink(date: "2026-11-27", url: URL(string: "https://thecuriousengineer.dev/daily/2026-11-27/")!)
+    func testShowOlderDayStopsAtTheOldestDay() {
         var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
-        _ = state.receive(makeFeed(dates: ["2026-11-29"], earlier: earlier), canPop: true)
+        _ = state.receive(makeFeed(), canPop: true)
         _ = state.expand()
 
-        let effects = state.showOlderDay()
-        XCTAssertEqual(effects, [.openURL(earlier.url)])
-        XCTAssertEqual(state.phase, .hidden)
+        state.showOlderDay()
+        XCTAssertEqual(state.dayIndex, 1)
+        state.showOlderDay()
+        XCTAssertEqual(state.dayIndex, 1)
+        XCTAssertEqual(state.phase, .expanded)
     }
 
     func testKeyHintKnowsWhichArrowsHaveSomewhereToGo() {
@@ -224,19 +224,18 @@ final class NotchStateTests: XCTestCase {
         XCTAssertFalse(state.canMoveCard(by: 1))
         XCTAssertTrue(state.canMoveCard(by: -1))
 
-        // Oldest day with no earlier link: no ←, but → is back.
-        _ = state.showOlderDay()
+        // Oldest day: no ←, but → is back.
+        state.showOlderDay()
         XCTAssertFalse(state.hasOlderDay)
         XCTAssertTrue(state.hasNewerDay)
     }
 
-    func testKeyHintKeepsLeftLitOnTheOldestDayWhenTheBlogHasEarlierDays() {
-        let earlier = Feed.DayLink(date: "2026-11-27", url: URL(string: "https://thecuriousengineer.dev/daily/2026-11-27/")!)
+    func testKeyHintIsDimmedWithOneDayOfOneCard() {
         var state = NotchState(lastSeenDate: "2026-11-29", lastPeekedDate: "2026-11-29")
-        _ = state.receive(makeFeed(dates: ["2026-11-29"], itemCounts: [1], earlier: earlier), canPop: true)
+        _ = state.receive(makeFeed(dates: ["2026-11-29"], itemCounts: [1]), canPop: true)
         _ = state.expand()
 
-        XCTAssertTrue(state.hasOlderDay)
+        XCTAssertFalse(state.hasOlderDay)
         XCTAssertFalse(state.hasNewerDay)
         // A day of one card: neither ↑ nor ↓.
         XCTAssertFalse(state.canMoveCard(by: 1))
@@ -301,7 +300,7 @@ final class NotchStateTests: XCTestCase {
         XCTAssertFalse(state.isSheetOpen)
 
         state.openSheet()
-        _ = state.showOlderDay()
+        state.showOlderDay()
         XCTAssertFalse(state.isSheetOpen)
 
         state.openSheet()

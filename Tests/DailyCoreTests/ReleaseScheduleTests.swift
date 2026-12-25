@@ -17,7 +17,6 @@ final class ReleaseScheduleTests: XCTestCase {
         let days = dates.map { date in
             Feed.Day(
                 date: date,
-                url: URL(string: "https://thecuriousengineer.dev/daily/\(date)/")!,
                 sections: [
                     Feed.Section(
                         heading: "Top story",
@@ -37,7 +36,7 @@ final class ReleaseScheduleTests: XCTestCase {
                 ]
             )
         }
-        return Feed(version: 1, days: days, earlier: nil)
+        return Feed(version: 1, days: days)
     }
 
     // MARK: - Release gate across major timezones

@@ -139,6 +139,13 @@ struct NotchMenu: View {
         NaturalArrowKeysToggle(model: model)
         TextSizePicker(model: model)
         Divider()
+        // ⌘F, shown here so it can be found: the menu's own copy of the key
+        // only works while the menu is open.
+        if model.feed != nil {
+            Button("Search the Week…") { model.startSearch() }
+                .keyboardShortcut("f")
+            Divider()
+        }
         Button("About \(Product.name)") { model.showAbout() }
         if model.whatsNewSheet != nil {
             Button("What’s New in \(Product.name)…") { model.showWhatsNew() }
@@ -402,7 +409,7 @@ struct TextSizeLimitTip: View {
 
 /// The blog's day links either side of the List | Cards switch: "‹ Sat" to the
 /// day before, "Mon ›" to the day after, and "Today" once two or more days back.
-/// The last week pages inside the notch; before that, "‹" opens the blog.
+/// The last week pages inside the notch, and "‹" stops at the oldest day.
 struct DayNav: View {
     @ObservedObject var model: NotchModel
     let feed: Feed
@@ -414,7 +421,9 @@ struct DayNav: View {
     var body: some View {
         ZStack {
             HStack {
-                older
+                if let older = feed.older(than: model.dayIndex) {
+                    link("‹ \(DayFormat.weekdayShort(feed.days[older].date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
+                }
                 Spacer()
                 HStack(spacing: 14) {
                     if model.listening == nil {
@@ -440,17 +449,6 @@ struct DayNav: View {
         }
         .frame(height: NotchLayout.Cards.navHeight)
         .padding(.horizontal, NotchLayout.Cards.inset)
-    }
-
-    @ViewBuilder private var older: some View {
-        switch feed.older(than: model.dayIndex) {
-        case .day(let index):
-            link("‹ \(DayFormat.weekdayShort(feed.days[index].date))", help: "Previous day, \(label(feed.days[index].date)) (←)") { model.showOlderDay() }
-        case .blog(let earlier):
-            link("‹ \(DayFormat.weekdayShort(earlier.date)) ↗", help: "\(label(earlier.date)) on the blog (←)") { model.showOlderDay() }
-        case .none:
-            EmptyView()
-        }
     }
 
     private func label(_ date: String) -> String { "\(DayFormat.weekday(date)) \(DayFormat.dayMonth(date))" }
@@ -500,6 +498,15 @@ struct DailyList: View {
     @Environment(\.snapshotListEnd) private var snapshotListEnd
 
     var body: some View {
+        VStack(spacing: 0) {
+            if model.isSearching {
+                SearchBar(model: model)
+            }
+            scrolled
+        }
+    }
+
+    @ViewBuilder private var scrolled: some View {
         if isSnapshot {
             // The panel's height (less the player's, while a day is read aloud),
             // with the List's start or end in it
@@ -525,17 +532,28 @@ struct DailyList: View {
         var day: Feed.Day
         var waiting: WaitingStatus?
         var textSize: TextSize
+        var search: [WeekSearch.Result]?
+        var query: String
+        var section: String?
         /// The story being read aloud, whose dot is a waveform.
         var reading: Int?
     }
 
     private var contentKey: ContentKey {
-        ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
-                   reading: model.listening?.current?.card)
+        let results = model.searchResults
+        return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
+                          search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection,
+                          reading: model.listening?.current?.card)
     }
 
     private var content: some View {
-        list
+        Group {
+            if let results = model.searchResults {
+                WeekSearchList(model: model, results: results, query: model.searchQuery)
+            } else {
+                list
+            }
+        }
             .coordinateSpace(name: ListItemFramesKey.space)
             .onPreferenceChange(ListItemFramesKey.self) { frames in
                 MainActor.assumeIsolated { model.listItemFrames = frames }
@@ -569,15 +587,11 @@ struct DailyList: View {
                             .font(Theme.body(12, .semibold))
                             .foregroundStyle(Theme.muted)
                     }
-                    Button { model.open(day.url) } label: {
-                        // The blog's 30px semibold, tracked -0.03em, and its 18px
-                        // date, a step smaller with the text
-                        let weekday = text.points(30)
-                        Text(DayFormat.weekday(day.date)).font(Theme.body(weekday, .semibold)).kerning(-0.03 * weekday).foregroundColor(Theme.headline)
-                            + Text("  \(DayFormat.dayMonth(day.date))").font(Theme.body(text.points(18))).foregroundColor(Theme.muted)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open on the blog")
+                    // 30px semibold, tracked -0.03em, and an 18px date, a step
+                    // smaller with the text
+                    let weekday = text.points(30)
+                    Text(DayFormat.weekday(day.date)).font(Theme.body(weekday, .semibold)).kerning(-0.03 * weekday).foregroundColor(Theme.headline)
+                        + Text("  \(DayFormat.dayMonth(day.date))").font(Theme.body(text.points(18))).foregroundColor(Theme.muted)
                 }
                 .padding(.bottom, 16)
 
@@ -881,9 +895,18 @@ struct ItemRow: View {
     var isBeingRead = false
     /// Its ⌘1–⌘9 shortcut in List, shown over its dot while ⌘ is held.
     var shortcut: Int? = nil
+    /// A search result's day, "Sat 28 Nov", small over its text.
+    var date: String? = nil
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 5) {
+            if let date {
+                Text(date)
+                    .font(Theme.body(sizes.source - 2, .medium))
+                    .foregroundStyle(Theme.muted)
+                    // Over the text, past the dot
+                    .padding(.leading, 16)
+            }
             if item.isPrompt {
                 promptBlock
             } else {
@@ -918,7 +941,7 @@ struct ItemRow: View {
     private var dragOut: some Gesture {
         DragGesture(minimumDistance: DragIntent.slop)
             .onChanged { _ in
-                guard model.draggedItem == nil, let card = model.cards.first(where: { $0.item == item }) else { return }
+                guard model.draggedItem == nil, let card = model.card(for: item) else { return }
                 model.beginDragOut(card, from: "list")
             }
     }
@@ -2460,7 +2483,7 @@ extension View {
             DragGesture(minimumDistance: DragIntent.slop)
                 .onChanged { _ in
                     guard model.draggedItem == nil || model.draggedItem == item,
-                          let card = model.cards.first(where: { $0.item == item }) else { return }
+                          let card = model.card(for: item) else { return }
                     model.beginDragOut(card, text: text, from: view)
                 }
         )

@@ -13,7 +13,7 @@ public enum Placement: String, CaseIterable, Sendable {
 
 /// What the app remembers between launches, in `UserDefaults`.
 public final class Preferences: @unchecked Sendable {
-    public static let defaultFeedURL = URL(string: "https://thecuriousengineer.dev/daily/latest.json")!
+    public static let defaultFeedURL = URL(string: "https://skyslip.thecuriousengineer.dev/latest.json")!
 
     private let defaults: UserDefaults
 
