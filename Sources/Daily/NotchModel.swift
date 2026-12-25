@@ -527,19 +527,20 @@ final class NotchModel: ObservableObject {
     }
 
     /// ⌘1–⌘9 in List: opens the day's item with that number, as a click on it
-    /// would. False when the List isn't showing.
-    func openListItem(number: Int) -> Bool {
+    /// would. With ⌥ too (`keepingPanel`), the panel and the badges stay. False
+    /// when the List isn't showing.
+    func openListItem(number: Int, keepingPanel: Bool) -> Bool {
         guard mode == .expanded, viewMode == .list, whatsNew == nil else { return false }
-        showShortcutHints(false)
+        if !keepingPanel { showShortcutHints(false) }
         if let results = searchResults {
             guard results.indices.contains(number - 1) else { return true }
             DebugHooks.log("shortcut ⌘\(number) opens result \(number) of \(results.count)")
-            open(results[number - 1].card.item.url)
+            open(results[number - 1].card.item.url, keepingPanel: keepingPanel)
             return true
         }
         guard let card = day?.cards.first(where: { ListShortcut.number(forItemAt: $0.id) == number }) else { return true }
         DebugHooks.log("shortcut ⌘\(number) opens item \(card.id + 1)")
-        open(card.item.url)
+        open(card.item.url, keepingPanel: keepingPanel)
         return true
     }
 
@@ -618,10 +619,17 @@ final class NotchModel: ObservableObject {
         mutate { $0.leavePeek() }
     }
 
+    /// A click on a post or a link: opens it and puts the panel away, or keeps
+    /// the panel open with ⌥ held.
     func open(_ url: URL) {
+        // The click's own modifiers, not the keyboard's a moment later.
+        open(url, keepingPanel: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).isOptionAlone)
+    }
+
+    func open(_ url: URL, keepingPanel: Bool) {
         guard url.isSafeHTTPS else { return }
-        clearCopiedPrompt()
-        mutate { $0.open(url) }
+        if !keepingPanel { clearCopiedPrompt() }
+        mutate { $0.open(url, keepingPanel: keepingPanel) }
         syncIdleRetry()
     }
 
@@ -721,10 +729,10 @@ final class NotchModel: ObservableObject {
 
     /// Space in Cards: opens the card in front, as a click on it does. List
     /// has no card in front, and ⌘1–⌘9 open its items.
-    func openCardForKeyboard() {
+    func openCardForKeyboard(keepingPanel: Bool) {
         guard mode == .expanded, viewMode == .cards, whatsNew == nil, state.cards.indices.contains(state.cardIndex) else { return }
         DebugHooks.log("space opens card \(state.cardIndex + 1)")
-        open(state.cards[state.cardIndex].item.url)
+        open(state.cards[state.cardIndex].item.url, keepingPanel: keepingPanel)
     }
 
     /// ⌘C: the whole post of the List item under the pointer, or of the card
@@ -826,7 +834,7 @@ final class NotchModel: ObservableObject {
 
     /// Return while searching: the result at the top of the List, where ↑ and ↓
     /// bring them, as a click on it would.
-    func openSearchResultForKeyboard() {
+    func openSearchResultForKeyboard(keepingPanel: Bool) {
         guard mode == .expanded, viewMode == .list, whatsNew == nil, let results = searchResults, !results.isEmpty else { return }
         let offset = (listScrollTarget ?? listScrollView?.contentView.bounds.origin.y) ?? 0
         let top = results.enumerated()
@@ -834,7 +842,7 @@ final class NotchModel: ObservableObject {
             .filter { $0.1.maxY > offset + CGFloat(ListKeyScroll.margin) }
             .min { $0.1.minY < $1.1.minY }?.0 ?? 0
         DebugHooks.log("return opens result \(top + 1) of \(results.count)")
-        open(results[top].card.item.url)
+        open(results[top].card.item.url, keepingPanel: keepingPanel)
     }
 
     private func copy(_ text: String, mark: Copied?) {
@@ -906,7 +914,7 @@ final class NotchModel: ObservableObject {
         if hit != hoveredItem { hoveredItem = hit }
     }
 
-    /// A link in the panel: opens the URL and hides the panel.
+    /// A link in the panel's text, opened as any click on a link is.
     func follow(_ url: URL) {
         open(url)
     }
@@ -1035,10 +1043,16 @@ final class NotchModel: ObservableObject {
             case .cancelPeekTimer:
                 peekTimer?.cancel()
                 peekTimer = nil
-            case .openURL(let url):
+            case .openURL(let url, let inBackground):
                 guard url.isSafeHTTPS else { break }
-                DebugHooks.log("open \(url.absoluteString)")
-                NSWorkspace.shared.open(url)
+                DebugHooks.log("open \(url.absoluteString)\(inBackground ? " in the background" : "")")
+                if inBackground {
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.activates = false
+                    NSWorkspace.shared.open(url, configuration: configuration)
+                } else {
+                    NSWorkspace.shared.open(url)
+                }
             }
         }
     }
@@ -1113,4 +1127,12 @@ final class NotchModel: ObservableObject {
         return model
     }
     #endif
+}
+
+extension NSEvent.ModifierFlags {
+    /// ⌥ and no other modifier: a click, Space or Return that opens a post then
+    /// keeps the panel open. (⌘1–⌘9 take ⌥ as well as their ⌘.)
+    var isOptionAlone: Bool {
+        intersection([.command, .shift, .option, .control]) == .option
+    }
 }

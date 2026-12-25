@@ -10,7 +10,7 @@
 #   scripts/debug.sh key-hold:up[,<repeats>]   (a held key: one press, then its repeats, 30 a second)
 #   scripts/debug.sh burst:<command>   (runs the command and captures the panel's part of the screen as fast as it can for 0.8 s)
 #   scripts/debug.sh watch:<command>   (runs the command and logs main-thread stalls over 20 ms for 0.8 s)
-#   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left)
+#   scripts/debug.sh click:<x>,<y>   (points from the black shape's top-left; opt-click:<x>,<y> holds ⌥)
 #   scripts/debug.sh drag:<x>,<y>,<dy>[,<ms>]   (a mouse drag; negative dy is up)
 #   scripts/debug.sh swipe:up|swipe:down|swipe:left|swipe:right|swipe:flick|wheel:up|wheel:down
 #   scripts/debug.sh menu|menu:<item>|about|bug-url   (menu:<item> opens that item's submenu too)
