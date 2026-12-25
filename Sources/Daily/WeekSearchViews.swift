@@ -210,10 +210,14 @@ struct SearchField: NSViewRepresentable {
 /// feed, newest first, each with its section's colour and its day over it.
 /// They behave as the day's rows do: a click opens one, ⌘1 to ⌘9 the first
 /// nine, ↑ and ↓ step through them, ⌘C, drag out and right-click work on them.
+/// Only the first few rows are here: the later ones go under them as the List
+/// nears them (`ListDocument`), so a keystroke doesn't wait for the whole week.
 struct WeekSearchList: View {
     @ObservedObject var model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
+    /// How many of the results are built here. All of them in a snapshot.
+    var builtTogether = ListGrowth.first
 
     var body: some View {
         let text = TextSizing(model.textSize)
@@ -222,24 +226,24 @@ struct WeekSearchList: View {
                 .font(Theme.body(12, .semibold))
                 .foregroundStyle(Theme.muted)
                 .padding(.bottom, 14)
+                .padding(.horizontal, Self.margin)
             if results.isEmpty {
                 Text("Nothing from the last week matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”\(model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""). Search looks in headlines, gists and @handles.")
                     .font(Theme.body(text.points(14)))
                     .foregroundStyle(Theme.gist)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Self.margin)
+                    .padding(.bottom, Self.end)
             }
-            ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
-                let section = result.card.section
-                ItemRow(model: model, item: result.card.item, colour: section.mark, panel: section.shades.first,
-                        sizes: .list.scaled(model.textSize), shortcut: ListShortcut.number(forItemAt: index),
-                        date: DayFormat.short(result.date))
-                    .padding(.bottom, text.spacing(32))
+            ForEach(Array(results.prefix(builtTogether).enumerated()), id: \.element.id) { index, _ in
+                WeekSearchRow(model: model, results: results, index: index, textSize: model.textSize)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 24)
-        .padding(.bottom, 20)
     }
+
+    /// Left and right of the List, and under its last row.
+    fileprivate static let margin: CGFloat = 24, end: CGFloat = 20
 
     /// "12 RESULTS THIS WEEK"
     static func count(_ count: Int) -> String {
@@ -248,5 +252,33 @@ struct WeekSearchList: View {
         case 1: "1 RESULT THIS WEEK"
         default: "\(count) RESULTS THIS WEEK"
         }
+    }
+}
+
+/// One of ⌘F's results, with the room around it.
+struct WeekSearchRow: View {
+    let model: NotchModel
+    let results: [WeekSearch.Result]
+    let index: Int
+    let textSize: TextSize
+
+    var body: some View {
+        let result = results[index], section = result.card.section
+        ItemRow(model: model, item: result.card.item, colour: section.mark, panel: section.shades.first,
+                sizes: .list.scaled(textSize), shortcut: ListShortcut.number(forItemAt: index),
+                date: DayFormat.short(result.date), reportsFrame: index < ListGrowth.first)
+            // A view of its own per result: one row's place taken by another's isn't that row changing
+            .id(result.id)
+            .padding(.horizontal, WeekSearchList.margin)
+            .padding(.bottom, Self.spacing(textSize) + (index == results.count - 1 ? WeekSearchList.end : 0))
+    }
+
+    /// The room under a result.
+    private static func spacing(_ size: TextSize) -> CGFloat { TextSizing(size).spacing(32) }
+
+    /// Where the item itself is, in the row it was built in.
+    static func item(in row: CGRect, isLast: Bool, textSize: TextSize) -> CGRect {
+        CGRect(x: row.minX + WeekSearchList.margin, y: row.minY, width: row.width - 2 * WeekSearchList.margin,
+               height: row.height - spacing(textSize) - (isLast ? WeekSearchList.end : 0))
     }
 }
