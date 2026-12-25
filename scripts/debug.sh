@@ -20,8 +20,17 @@
 #   scripts/debug.sh whats-new   (the menu's What's New in …)
 #   scripts/debug.sh whats-new-seen:<version>|whats-new-seen:none   (pretend this Mac last read that version's notes)
 set -eu
-swift - "$1" <<'SWIFT'
+# Compiled once and kept in .build: `swift -` compiled this again for every
+# command, which took far longer than sending it. Built again when this file changes.
+POST="$(dirname "$0")/../.build/debug-post"
+if [ ! -x "$POST" ] || [ "$0" -nt "$POST" ]; then
+    mkdir -p "$(dirname "$POST")"
+    # Under its own name first, so two runs at once can't use half a file.
+    swiftc -o "$POST.$$" - <<'SWIFT'
 import Foundation
 DistributedNotificationCenter.default().postNotificationName(
     Notification.Name("com.nobodyme.daily.debug"), object: CommandLine.arguments[1], userInfo: nil, deliverImmediately: true)
 SWIFT
+    mv -f "$POST.$$" "$POST"
+fi
+"$POST" "$1"
