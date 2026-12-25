@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: A story in the Daily
-    url: https://thecuriousengineer.dev/daily/
-    about: The news itself comes from the blog's Daily. This repo is only the Mac app.
+    url: https://github.com/thatnaveenguy/skyslip/tree/main/daily
+    about: The news is gathered and curated by AI. Each day's stories are in this folder.

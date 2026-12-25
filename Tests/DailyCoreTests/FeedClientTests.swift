@@ -29,7 +29,7 @@ final class FeedClientTests: XCTestCase {
     private var cache: URL!
     private var preferences: Preferences!
     private var client: FeedClient!
-    private let url = URL(string: "https://thecuriousengineer.dev/daily/latest.json")!
+    private let url = URL(string: "https://skyslip.thecuriousengineer.dev/latest.json")!
 
     override func setUpWithError() throws {
         cache = FileManager.default.temporaryDirectory.appendingPathComponent("daily-\(UUID().uuidString)")
@@ -114,7 +114,7 @@ final class FeedClientTests: XCTestCase {
 
     func testRefusesNonHTTPSNetworkURL() async {
         let insecure = FeedClient(
-            url: URL(string: "http://thecuriousengineer.dev/daily/latest.json")!,
+            url: URL(string: "http://skyslip.thecuriousengineer.dev/latest.json")!,
             preferences: preferences,
             cacheDirectory: cache
         )
@@ -128,7 +128,7 @@ final class FeedClientTests: XCTestCase {
     }
 
     func testRefusesRedirectToNonHTTPSURL() async throws {
-        let downgraded = URL(string: "http://thecuriousengineer.dev/daily/latest.json")!
+        let downgraded = URL(string: "http://skyslip.thecuriousengineer.dev/latest.json")!
         StubProtocol.responses = [(302, ["Location": downgraded.absoluteString], Data(), nil, downgraded)]
         do {
             _ = try await client.fetch()
@@ -141,7 +141,7 @@ final class FeedClientTests: XCTestCase {
     }
 
     func testRefusesResponseWhoseFinalURLIsNotHTTPS() async throws {
-        let downgraded = URL(string: "http://thecuriousengineer.dev/daily/latest.json")!
+        let downgraded = URL(string: "http://skyslip.thecuriousengineer.dev/latest.json")!
         StubProtocol.responses = [(200, [:], try fixture(), downgraded, nil)]
         do {
             _ = try await client.fetch()

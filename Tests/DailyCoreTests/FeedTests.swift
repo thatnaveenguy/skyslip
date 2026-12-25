@@ -2,7 +2,8 @@ import Foundation
 import XCTest
 @testable import DailyCore
 
-/// The fixture is a real `latest.json` built by the blog: 23 to 29 November 2026.
+/// The fixture is a real `latest.json` from 23 to 29 November 2026, when the blog
+/// built it: its days still have a `url` and an `earlier` day, which are ignored.
 final class FeedTests: XCTestCase {
     private func fixture() throws -> Data {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "latest", withExtension: "json", subdirectory: "Fixtures"))
@@ -14,10 +15,8 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(feed.version, 1)
         XCTAssertEqual(feed.days.map(\.date), ["2026-11-29", "2026-11-28", "2026-11-27", "2026-11-26", "2026-11-25", "2026-11-24", "2026-11-23"])
         XCTAssertEqual(feed.latest.date, "2026-11-29")
-        XCTAssertEqual(feed.latest.url.absoluteString, "https://thecuriousengineer.dev/daily/2026-11-29/")
         XCTAssertEqual(feed.latest.sections.map(\.heading), ["Top story", "Builders", "Model launches", "Product launches", "Business", "Prompts of the day"])
         XCTAssertEqual(feed.latest.count, 15)
-        XCTAssertEqual(feed.earlier?.date, "2026-11-22")
     }
 
     func testTopStoryIsTheFirstStoryNotAPrompt() throws {
@@ -55,24 +54,24 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(top.poster, RGB(hex: top.shade).mixedWithBlack(keeping: RGB.darkModeMix))
     }
 
-    func testPagesBackThroughTheWeekThenToTheBlog() throws {
+    func testPagesThroughTheWeek() throws {
         let feed = try Feed.decode(fixture())
-        XCTAssertEqual(feed.older(than: 0), .day(1))
-        XCTAssertEqual(feed.older(than: 5), .day(6))
-        XCTAssertEqual(feed.older(than: 6), .blog(Feed.DayLink(date: "2026-11-22", url: URL(string: "https://thecuriousengineer.dev/daily/2026-11-22/")!)))
+        XCTAssertEqual(feed.older(than: 0), 1)
+        XCTAssertEqual(feed.older(than: 5), 6)
+        XCTAssertNil(feed.older(than: 6), "the oldest one here")
         XCTAssertNil(feed.newer(than: 0), "today is the newest")
         XCTAssertEqual(feed.newer(than: 1), 0)
         XCTAssertEqual(feed.newer(than: 6), 5)
     }
 
-    func testTheFirstEverWeekHasNothingBeforeIt() throws {
+    func testASingleDayHasNothingBeforeIt() throws {
         let json = """
-        {"version":1,"earlier":null,"days":[{"date":"2026-11-19","url":"https://example.com/d/","sections":[
+        {"version":1,"days":[{"date":"2026-11-19","sections":[
           {"heading":"Top story","shades":["#2C47D8"],"ink":"#FFFFFF",
            "items":[{"kind":"story","title":"T","handle":"h","url":"https://x.com/h/status/1","extras":[]}]}]}]}
         """
         let feed = try Feed.decode(Data(json.utf8))
-        XCTAssertEqual(feed.older(than: 0), .none)
+        XCTAssertNil(feed.older(than: 0))
     }
 
     /// Prompts' posters are a near-black teal, so the feed gives its bullet a colour of its own.
@@ -99,7 +98,6 @@ final class FeedTests: XCTestCase {
         """
         let feed = try Feed.decode(Data(json.utf8))
         XCTAssertEqual(feed.latest.count, 1)
-        XCTAssertNil(feed.earlier)
         XCTAssertNil(feed.latest.sections[0].items[0].gist)
     }
 
@@ -142,25 +140,22 @@ final class FeedTests: XCTestCase {
         let json = """
         {
           "version": 1,
-          "earlier": {"date": "2026-11-18", "url": "http://example.com/old/"},
           "days": [
             {
               "date": "2026-11-20",
-              "url": "file:///etc/passwd",
               "sections": [
                 {
                   "heading": "Bad day",
                   "shades": ["#2C47D8"],
                   "ink": "#FFFFFF",
                   "items": [
-                    {"kind": "story", "title": "Should drop with day", "handle": "h", "url": "https://x.com/h/1", "extras": []}
+                    {"kind": "story", "title": "Only item", "handle": "h", "url": "file:///etc/passwd", "extras": []}
                   ]
                 }
               ]
             },
             {
               "date": "2026-11-19",
-              "url": "https://thecuriousengineer.dev/daily/2026-11-19/",
               "sections": [
                 {
                   "heading": "Dropped section",
@@ -196,8 +191,7 @@ final class FeedTests: XCTestCase {
         }
         """
         let feed = try Feed.decode(Data(json.utf8))
-        XCTAssertNil(feed.earlier, "non-HTTPS earlier link is dropped")
-        XCTAssertEqual(feed.days.map(\.date), ["2026-11-19"], "day with non-HTTPS URL is dropped")
+        XCTAssertEqual(feed.days.map(\.date), ["2026-11-19"], "a day left empty is dropped")
         XCTAssertEqual(feed.latest.sections.map(\.heading), ["Top story"], "sections left empty are dropped")
         XCTAssertEqual(feed.latest.sections[0].items.map(\.title), ["Valid story"])
         XCTAssertEqual(feed.latest.sections[0].items[0].extras.map(\.label), ["Safe"])

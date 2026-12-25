@@ -384,7 +384,7 @@ struct TextSizeLimitTip: View {
 
 /// The blog's day links either side of the List | Cards switch: "‹ Sat" to the
 /// day before, "Mon ›" to the day after, and "Today" once two or more days back.
-/// The last week pages inside the notch; before that, "‹" opens the blog.
+/// The last week pages inside the notch, and "‹" stops at the oldest day.
 struct DayNav: View {
     @ObservedObject var model: NotchModel
     let feed: Feed
@@ -396,7 +396,9 @@ struct DayNav: View {
     var body: some View {
         ZStack {
             HStack {
-                older
+                if let older = feed.older(than: model.dayIndex) {
+                    link("‹ \(DayFormat.weekdayShort(feed.days[older].date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
+                }
                 Spacer()
                 HStack(spacing: 14) {
                     if let newer = feed.newer(than: model.dayIndex) {
@@ -419,17 +421,6 @@ struct DayNav: View {
         }
         .frame(height: NotchLayout.Cards.navHeight)
         .padding(.horizontal, NotchLayout.Cards.inset)
-    }
-
-    @ViewBuilder private var older: some View {
-        switch feed.older(than: model.dayIndex) {
-        case .day(let index):
-            link("‹ \(DayFormat.weekdayShort(feed.days[index].date))", help: "Previous day, \(label(feed.days[index].date)) (←)") { model.showOlderDay() }
-        case .blog(let earlier):
-            link("‹ \(DayFormat.weekdayShort(earlier.date)) ↗", help: "\(label(earlier.date)) on the blog (←)") { model.showOlderDay() }
-        case .none:
-            EmptyView()
-        }
     }
 
     private func label(_ date: String) -> String { "\(DayFormat.weekday(date)) \(DayFormat.dayMonth(date))" }
@@ -566,15 +557,11 @@ struct DailyList: View {
                             .font(Theme.body(12, .semibold))
                             .foregroundStyle(Theme.muted)
                     }
-                    Button { model.open(day.url) } label: {
-                        // The blog's 30px semibold, tracked -0.03em, and its 18px
-                        // date, a step smaller with the text
-                        let weekday = text.points(30)
-                        Text(DayFormat.weekday(day.date)).font(Theme.body(weekday, .semibold)).kerning(-0.03 * weekday).foregroundColor(Theme.headline)
-                            + Text("  \(DayFormat.dayMonth(day.date))").font(Theme.body(text.points(18))).foregroundColor(Theme.muted)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open on the blog")
+                    // 30px semibold, tracked -0.03em, and an 18px date, a step
+                    // smaller with the text
+                    let weekday = text.points(30)
+                    Text(DayFormat.weekday(day.date)).font(Theme.body(weekday, .semibold)).kerning(-0.03 * weekday).foregroundColor(Theme.headline)
+                        + Text("  \(DayFormat.dayMonth(day.date))").font(Theme.body(text.points(18))).foregroundColor(Theme.muted)
                 }
                 .padding(.bottom, 16)
 

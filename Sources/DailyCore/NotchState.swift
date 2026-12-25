@@ -212,10 +212,9 @@ public struct NotchState: Equatable, Sendable {
         cards.indices.contains(cardIndex + step)
     }
 
-    /// Whether ← goes somewhere: an older day here, or the blog past the oldest one.
+    /// Whether ← has an older day to show.
     public var hasOlderDay: Bool {
-        guard let feed else { return false }
-        return feed.older(than: dayIndex) != .none
+        feed?.older(than: dayIndex) != nil
     }
 
     /// Whether → has a newer day to show.
@@ -245,19 +244,9 @@ public struct NotchState: Equatable, Sendable {
         isSheetOpen = false
     }
 
-    /// "‹ Sat": the day before, in the notch, or on the blog past the oldest one here.
-    @discardableResult
-    public mutating func showOlderDay() -> [Effect] {
-        guard let feed else { return [] }
-        switch feed.older(than: dayIndex) {
-        case .day(let index):
-            show(day: index)
-            return []
-        case .blog(let link):
-            return open(link.url)
-        case .none:
-            return []
-        }
+    /// "‹ Sat"
+    public mutating func showOlderDay() {
+        if let index = feed?.older(than: dayIndex) { show(day: index) }
     }
 
     /// "Mon ›"

@@ -646,11 +646,11 @@ final class NotchModel: ObservableObject {
     @discardableResult func nextCard() -> Bool { state.moveCard(by: 1) }
     @discardableResult func previousCard() -> Bool { state.moveCard(by: -1) }
 
-    /// "‹ Sat": the day before, in the notch, or on the blog past the oldest one here.
+    /// "‹ Sat"
     func showOlderDay() {
         clearCopiedPrompt()
         endSearch()
-        mutate { $0.showOlderDay() }
+        state.showOlderDay()
     }
 
     /// "Mon ›"

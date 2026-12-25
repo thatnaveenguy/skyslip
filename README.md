@@ -7,9 +7,6 @@
 <p align="center"><b>Your morning AI news, dropped from the top of the screen.</b><br>
 <sub><img src="docs/sections/top-story.svg" width="10" height="10" alt=""> Top story&nbsp;&nbsp;&nbsp;<img src="docs/sections/builders.svg" width="10" height="10" alt=""> Builders&nbsp;&nbsp;&nbsp;<img src="docs/sections/model-launches.svg" width="10" height="10" alt=""> Model launches&nbsp;&nbsp;&nbsp;<img src="docs/sections/product-launches.svg" width="10" height="10" alt=""> Product launches&nbsp;&nbsp;&nbsp;<img src="docs/sections/business.svg" width="10" height="10" alt=""> Business&nbsp;&nbsp;&nbsp;<img src="docs/sections/prompts.svg" width="10" height="10" alt=""> Prompts</sub></p>
 
-</br>
-<p align="center">SkySlip brings <a href="https://thecuriousengineer.dev/daily/">The Curious Engineer's Daily</a> to your Mac's notch, once each morning.</p>
-</br>
 
 <p align="center">
   <img src="docs/notch-demo.svg" width="632" alt="A MacBook's notch growing small wings with the day's section colours and a count, dropping down with the top story, then opening the day as a list, switching to cards, flicking through to a prompt card and opening its full prompt">
@@ -38,6 +35,10 @@ curl -fsSL https://github.com/thatnaveenguy/skyslip/releases/latest/download/ins
 ```
 
 It downloads the latest release, checks it against its checksum, puts SkySlip in **Applications** (replacing any copy already there) and opens it.
+
+## RSS
+
+Not on a Mac, or prefer a feed reader? The same news is at [skyslip.thecuriousengineer.dev/rss.xml](https://skyslip.thecuriousengineer.dev/rss.xml).
 
 ## Development
 

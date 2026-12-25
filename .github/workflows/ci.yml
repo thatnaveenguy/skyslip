@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # A day of news doesn't change the app: daily.yml checks it, in seconds.
+    paths-ignore:
+      - 'daily/**'
   workflow_dispatch:
 
 # Nothing here needs to write to the repo.
