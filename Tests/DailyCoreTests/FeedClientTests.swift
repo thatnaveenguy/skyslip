@@ -94,6 +94,114 @@ final class FeedClientTests: XCTestCase {
         XCTAssertEqual(client.cached()?.latest.date, "2026-11-29")
     }
 
+    // MARK: The same feed under several ETags
+
+    private func sent(_ request: Int) -> String? {
+        StubProtocol.requests[request].value(forHTTPHeaderField: "If-None-Match")
+    }
+
+    /// The fixture with different bytes and the same news.
+    private func otherFixture() throws -> Data { try fixture() + Data("\n".utf8) }
+
+    private func modified() throws -> Date? {
+        try FileManager.default.attributesOfItem(atPath: cache.appendingPathComponent("latest.json").path)[.modificationDate] as? Date
+    }
+
+    func testTheSameBytesUnderAnotherETagAreUnchangedAndBothAreSent() async throws {
+        StubProtocol.responses = [
+            (200, ["ETag": "W/\"b1\""], try fixture(), nil, nil),
+            (200, ["ETag": "W/\"b0\""], try fixture(), nil, nil),
+            (304, [:], Data(), nil, nil),
+        ]
+        _ = try await client.fetch()
+        let written = try modified()
+        let second = try await client.fetch()
+        XCTAssertFalse(second.changed)
+        XCTAssertEqual(second.feed.latest.date, "2026-11-29")
+        XCTAssertEqual(try modified(), written, "not written again")
+        _ = try await client.fetch()
+        XCTAssertEqual(sent(2), "W/\"b0\", W/\"b1\"")
+    }
+
+    func testAChangedFeedForgetsTheOldETagsSoGoingBackIsSeen() async throws {
+        StubProtocol.responses = [
+            (200, ["ETag": "\"a1\""], try fixture(), nil, nil),
+            (200, ["ETag": "\"a2\""], try fixture(), nil, nil),
+            (200, ["ETag": "\"b\""], try otherFixture(), nil, nil),
+            (200, ["ETag": "\"a1\""], try fixture(), nil, nil),
+        ]
+        var changed: [Bool] = []
+        for _ in 0..<4 { changed.append(try await client.fetch().changed) }
+        XCTAssertEqual(changed, [true, false, true, true])
+        XCTAssertEqual(sent(3), "\"b\"", "nothing of the first feed's")
+        XCTAssertEqual(preferences.etag, "\"a1\"")
+        XCTAssertEqual(try Data(contentsOf: cache.appendingPathComponent("latest.json")), try fixture())
+    }
+
+    func testGoingBackAfterAFailedWriteIsStillAChange() async throws {
+        StubProtocol.responses = [
+            (200, ["ETag": "\"a\""], try fixture(), nil, nil),
+            (200, ["ETag": "\"b\""], try otherFixture(), nil, nil),
+            (200, ["ETag": "\"a\""], try fixture(), nil, nil),
+        ]
+        _ = try await client.fetch()
+        // The second feed is shown but can't be saved, so the file is still the first.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: cache.path)
+        let second = try await client.fetch()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cache.path)
+        XCTAssertTrue(second.changed)
+        XCTAssertNil(preferences.etag)
+        let third = try await client.fetch()
+        XCTAssertNil(sent(2))
+        XCTAssertTrue(third.changed)
+    }
+
+    func testAnEditedCacheFileIsReplaced() async throws {
+        StubProtocol.responses = [
+            (200, ["ETag": "\"a1\""], try fixture(), nil, nil),
+            (200, ["ETag": "\"a2\""], try fixture(), nil, nil),
+        ]
+        _ = try await client.fetch()
+        try otherFixture().write(to: cache.appendingPathComponent("latest.json"))
+        let second = try await client.fetch()
+        XCTAssertTrue(second.changed)
+        XCTAssertEqual(preferences.etag, "\"a2\"")
+    }
+
+    func testABadBodyLeavesTheCopyAndItsETags() async throws {
+        StubProtocol.responses = [
+            (200, ["ETag": "\"a\""], try fixture(), nil, nil),
+            (200, ["ETag": "\"portal\""], Data("<html>Sign in to Wi-Fi</html>".utf8), nil, nil),
+        ]
+        _ = try await client.fetch()
+        do {
+            _ = try await client.fetch()
+            XCTFail("expected a decoding error")
+        } catch {}
+        XCTAssertEqual(preferences.etag, "\"a\"")
+        XCTAssertNotNil(client.cached())
+    }
+
+    func testAServerWithNoETagIsAskedPlainly() async throws {
+        StubProtocol.responses = [(200, [:], try fixture(), nil, nil), (200, [:], try fixture(), nil, nil)]
+        _ = try await client.fetch()
+        _ = try await client.fetch()
+        XCTAssertNil(sent(1))
+        XCTAssertNil(preferences.etag)
+    }
+
+    func testKeepsTheNewestFourETags() {
+        var list = "\"0\""
+        for n in 1...5 { list = FeedClient.adding("W/\"\(n)\"", to: list) }
+        XCTAssertEqual(list, "W/\"5\", W/\"4\", W/\"3\", W/\"2\"")
+        XCTAssertEqual(FeedClient.adding("W/\"3\"", to: list), "W/\"3\", W/\"5\", W/\"4\", W/\"2\"", "no repeats")
+        XCTAssertEqual(FeedClient.adding("\"c\"", to: "\"a, b\""), "\"c\", \"a, b\"", "a comma inside quotes")
+        XCTAssertEqual(FeedClient.adding("bare", to: "\"a\""), "bare", "can't go in a list")
+        XCTAssertEqual(FeedClient.adding("\"a\"", to: "bare"), "\"a\"")
+    }
+
+    // MARK: Files and bad servers
+
     func testReadsAFileURLDirectlyInDebugOnly() async throws {
         let file = cache.appendingPathComponent("feed.json")
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)

@@ -76,7 +76,10 @@ public final class Preferences: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Key.lastPeekedDate) }
     }
 
-    /// The feed's ETag, so an unchanged feed comes back as an empty 304.
+    /// The cached feed's ETags, so an unchanged feed comes back as an empty 304.
+    /// Usually one. The host's servers can give the same file different ETags, and
+    /// then it's a list, stored as `If-None-Match` takes it: older versions of the
+    /// app send this as it is.
     public var etag: String? {
         get { defaults.string(forKey: Key.etag) }
         set { defaults.set(newValue, forKey: Key.etag) }
