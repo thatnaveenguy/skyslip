@@ -195,6 +195,15 @@ final class NotchModel: ObservableObject {
         // An item opening or closing moves the ones under a resting pointer
         didSet { if listPointer != nil { updateHoveredItem() } }
     }
+    /// While searching, the same for the results past the first few, in order, as
+    /// far as they're built (`ListDocument`). Empty the rest of the time.
+    private var laterItemFrames: [ItemFrame] = [] {
+        didSet { if listPointer != nil { updateHoveredItem() } }
+    }
+    private struct ItemFrame: Equatable {
+        let title: String
+        let frame: CGRect
+    }
     private var listPointer: CGPoint?
     /// Where each section's label starts, by heading, in the List's own
     /// coordinates. Not published, like `listItemFrames`: only ↑ and ↓ read it.
@@ -547,12 +556,15 @@ final class NotchModel: ObservableObject {
     /// moves Cards a card (`ListKeyScroll`). Animated unless it's a held key's
     /// repeat or Reduce Motion is on.
     func stepList(_ move: ScrollPager.Move, animated: Bool) {
-        guard viewMode == .list, whatsNew == nil, let scroll = listScrollView, let document = scroll.documentView else { return }
+        guard viewMode == .list, whatsNew == nil, let scroll = listScrollView, let document = scroll.documentView as? ListDocument else { return }
         let clip = scroll.contentView
         let viewport = clip.bounds.height
-        let maxOffset = max(0, document.frame.height - viewport)
         let offset = listScrollTarget ?? clip.bounds.origin.y
-        let stops = ListKeyScroll.stops(labelTops: listLabelTops.values.map(Double.init), itemTops: listItemFrames.values.map { Double($0.minY) })
+        // Rows as far as it may go, before working out where the List ends
+        document.build(through: offset + viewport)
+        let stops = ListKeyScroll.stops(labelTops: listLabelTops.values.map(Double.init), itemTops: (listItemFrames.values + laterItemFrames.map(\.frame)).map { Double($0.minY) })
+        if move == .next { document.build(through: ListGrowth.keyReach(offset: Double(offset), viewport: Double(viewport), stops: stops)) }
+        let maxOffset = max(0, document.frame.height - viewport)
         guard let target = ListKeyScroll.target(from: Double(offset), forward: move == .next, stops: stops, viewport: Double(viewport), maxOffset: Double(maxOffset)) else { return }
         let origin = NSPoint(x: clip.bounds.origin.x, y: CGFloat(target))
         DebugHooks.log("list step \(move) \(Int(offset)) -> \(Int(target)) of \(Int(maxOffset))")
@@ -805,6 +817,14 @@ final class NotchModel: ObservableObject {
         searchChanged()
     }
 
+    /// Hears where the results after the first few are, in order.
+    func placeLaterResults(_ rows: [(key: ListDocument.Rows.Key, frame: CGRect)]) {
+        let frames = rows.map { key, frame in
+            ItemFrame(title: key.result.card.item.title, frame: WeekSearchRow.item(in: frame, isLast: key.isLast, textSize: key.textSize))
+        }
+        if frames != laterItemFrames { laterItemFrames = frames }
+    }
+
     private func searchChanged() {
         listScrollTarget = nil
         if let scroll = listScrollView {
@@ -829,10 +849,17 @@ final class NotchModel: ObservableObject {
     func openSearchResultForKeyboard() {
         guard mode == .expanded, viewMode == .list, whatsNew == nil, let results = searchResults, !results.isEmpty else { return }
         let offset = (listScrollTarget ?? listScrollView?.contentView.bounds.origin.y) ?? 0
-        let top = results.enumerated()
-            .compactMap { index, result in listItemFrames[result.card.item.title].map { (index, $0) } }
-            .filter { $0.1.maxY > offset + CGFloat(ListKeyScroll.margin) }
-            .min { $0.1.minY < $1.1.minY }?.0 ?? 0
+        // By title, as the rows may still be the last search's. One item can be on
+        // two days: each has its own place in the first few, or past them.
+        let later = Dictionary(laterItemFrames.map { ($0.title, $0.frame) }) { $1 }
+        let tops = results.enumerated().compactMap { index, result -> (index: Int, frame: CGRect)? in
+            let title = result.card.item.title
+            let first = listItemFrames[title], past = later[title]
+            guard let frame = index < ListGrowth.first ? first ?? past : past ?? first else { return nil }
+            return (index, frame)
+        }
+        let top = tops.filter { $0.frame.maxY > offset + CGFloat(ListKeyScroll.margin) }
+            .min { $0.frame.minY < $1.frame.minY }?.index ?? 0
         DebugHooks.log("return opens result \(top + 1) of \(results.count)")
         open(results[top].card.item.url)
     }
@@ -902,7 +929,9 @@ final class NotchModel: ObservableObject {
         // on every row crossed. The hover catches up when the menu closes.
         guard !isMenuOpen else { return }
         // Under What's New the rows are covered: none is hovered, until it closes.
-        let hit = whatsNew != nil ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
+        let hit = whatsNew != nil ? nil : listPointer.flatMap { point in
+            listItemFrames.first { $0.value.contains(point) }?.key ?? laterItemFrames.first { $0.frame.contains(point) }?.title
+        }
         if hit != hoveredItem { hoveredItem = hit }
     }
 

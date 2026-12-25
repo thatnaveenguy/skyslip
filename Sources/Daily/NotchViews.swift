@@ -492,6 +492,8 @@ struct DailyList: View {
             }
         } else {
             ResponsiveScrollView(contentKey: contentKey,
+                                 rows: laterResults,
+                                 onRowFrames: { [weak model] frames in model?.placeLaterResults(frames) },
                                  onPointer: { [weak model] point in model?.pointerMovedInList(point) },
                                  onMake: { [weak model] scroll in model?.listScrollView = scroll }) { content }
         }
@@ -519,7 +521,7 @@ struct DailyList: View {
     private var content: some View {
         Group {
             if let results = model.searchResults {
-                WeekSearchList(model: model, results: results, query: model.searchQuery)
+                WeekSearchList(model: model, results: results, query: model.searchQuery, builtTogether: isSnapshot ? results.count : ListGrowth.first)
             } else {
                 list
             }
@@ -531,6 +533,18 @@ struct DailyList: View {
             .onPreferenceChange(ListLabelTopsKey.self) { tops in
                 MainActor.assumeIsolated { model.listLabelTops = tops }
             }
+    }
+
+    /// The results past the first few, built as the List nears them.
+    private var laterResults: ListDocument.Rows {
+        guard let results = model.searchResults, results.count > ListGrowth.first else { return .init() }
+        let model = model, textSize = model.textSize
+        let keys = results.indices.dropFirst(ListGrowth.first).map {
+            ListDocument.Rows.Key(result: results[$0], isLast: $0 == results.count - 1, textSize: textSize)
+        }
+        return .init(keys: keys) { index in
+            AnyView(WeekSearchRow(model: model, results: results, index: ListGrowth.first + index, textSize: textSize))
+        }
     }
 
     private var list: some View {
@@ -623,15 +637,23 @@ struct DailyList: View {
 /// only when it changes: each time, the whole List is laid out again, 10 ms
 /// or more, and SwiftUI calls `updateNSView` for every change to the views
 /// around it, the List | Cards switch and the pointer moving onto a row among them.
+///
+/// `rows` go under the content, built as the List nears them (`ListDocument`),
+/// and `onRowFrames` hears where those built so far are.
 struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable {
     let content: Content
     let contentKey: Key
+    let rows: ListDocument.Rows
+    var onRowFrames: (([(key: ListDocument.Rows.Key, frame: CGRect)]) -> Void)?
     var onPointer: ((CGPoint?) -> Void)?
     /// Hears the scroll view once it's made, for scrolling it from the keyboard.
     var onMake: ((NSScrollView) -> Void)?
 
-    init(contentKey: Key, onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
+    init(contentKey: Key, rows: ListDocument.Rows = .init(), onRowFrames: (([(key: ListDocument.Rows.Key, frame: CGRect)]) -> Void)? = nil,
+         onPointer: ((CGPoint?) -> Void)? = nil, onMake: ((NSScrollView) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.contentKey = contentKey
+        self.rows = rows
+        self.onRowFrames = onRowFrames
         self.onPointer = onPointer
         self.onMake = onMake
         self.content = content()
@@ -646,27 +668,13 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         scroll.horizontalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
 
-        let host = FirstMouseHostingView(rootView: AnyView(EmptyView()))
-        host.sizingOptions = [.intrinsicContentSize]
-        host.translatesAutoresizingMaskIntoConstraints = false
-        let document = FlippedView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(host)
+        let document = ListDocument(onPointer: onPointer)
+        document.onRowFrames = onRowFrames
         scroll.documentView = document
-        NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-            host.topAnchor.constraint(equalTo: document.topAnchor),
-            host.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-        ])
-
-        host.onPointer = onPointer
         // The content is laid out at the scroller's width, so its height is
         // right for that width. Follow the width when the panel resizes.
         scroll.contentView.postsFrameChangedNotifications = true
-        // Scrolling moves the content under a resting pointer
+        // Scrolling moves the content under a resting pointer, and nears more rows
         scroll.contentView.postsBoundsChangedNotifications = onPointer != nil
         context.coordinator.observe(scroll)
         onMake?(scroll)
@@ -680,7 +688,15 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
         guard key != context.coordinator.contentKey else { return }
         context.coordinator.contentKey = key
         context.coordinator.content = AnyView(content.environment(\.self, context.environment))
+        context.coordinator.rows = rows
+        context.coordinator.environment = context.environment
         context.coordinator.update(scroll)
+    }
+
+    /// All the room it's offered. Left to ask, SwiftUI measures every view in
+    /// the scroller for this, on each frame of a scroll.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: .zero)
     }
 
     struct ContentKey: Equatable {
@@ -694,11 +710,18 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
     @MainActor
     final class Coordinator {
         var content = AnyView(EmptyView())
+        var rows = ListDocument.Rows()
+        var environment = EnvironmentValues()
         var contentKey: ContentKey?
         private var observer: NSObjectProtocol?
         private var scrollObserver: NSObjectProtocol?
-        /// The width the content was last laid out at.
-        private var laidOutWidth: CGFloat?
+        /// How the content was last laid out, apart from what's in it.
+        private struct Look: Equatable {
+            var width: CGFloat
+            var reduceMotion: Bool?
+            var colorScheme: ColorScheme?
+        }
+        private var look: Look?
 
         func observe(_ scroll: NSScrollView) {
             observer = NotificationCenter.default.addObserver(
@@ -706,7 +729,7 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
             ) { [weak self, weak scroll] _ in
                 MainActor.assumeIsolated {
                     // Only a new width changes how the text wraps.
-                    guard let self, let scroll, scroll.contentView.bounds.width != self.laidOutWidth else { return }
+                    guard let self, let scroll, scroll.contentView.bounds.width != self.look?.width else { return }
                     self.update(scroll)
                 }
             }
@@ -715,20 +738,26 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
                 forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
             ) { [weak scroll] _ in
                 MainActor.assumeIsolated {
-                    (scroll?.documentView?.subviews.first as? FirstMouseHostingView<AnyView>)?.reportPointer()
+                    guard let scroll, let document = scroll.documentView as? ListDocument else { return }
+                    document.scrolled(to: scroll.contentView.bounds)
                 }
             }
         }
 
         func update(_ scroll: NSScrollView) {
-            guard let host = scroll.documentView?.subviews.first as? FirstMouseHostingView<AnyView> else { return }
+            guard let document = scroll.documentView as? ListDocument else { return }
             let width = scroll.contentView.bounds.width
             // Not placed yet: laid out at no width, every word would wrap onto a
             // line of its own, a whole day's worth of text work thrown away as
             // soon as the real width comes.
             guard width > 0 else { return }
-            laidOutWidth = width
-            host.rootView = AnyView(content.frame(width: width))
+            let look = Look(width: width, reduceMotion: contentKey?.reduceMotion, colorScheme: contentKey?.colorScheme)
+            let refresh = look != self.look
+            self.look = look
+            let view = rows.view, environment = environment
+            document.show(AnyView(content.frame(width: width)),
+                          rows: .init(keys: rows.keys) { AnyView(view($0).environment(\.self, environment).frame(width: width)) },
+                          visible: scroll.contentView.bounds, refresh: refresh)
         }
 
         deinit {
@@ -740,13 +769,6 @@ struct ResponsiveScrollView<Content: View, Key: Equatable>: NSViewRepresentable 
 
 /// Lays the scrolled content out from the top, as SwiftUI's `ScrollView` does.
 final class FlippedClipView: NSClipView {
-    override var isFlipped: Bool { true }
-}
-
-/// The scrolled document: a plain view around the hosted content. It must be
-/// plain: `NSHostingView` overrides `scrollWheel(with:)`, and with it as the
-/// document view AppKit turns responsive scrolling off again.
-final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
@@ -767,6 +789,9 @@ struct ItemRow: View {
     var shortcut: Int? = nil
     /// A search result's day, "Sat 28 Nov", small over its text.
     var date: String? = nil
+    /// Whether it says where it is, for the pointer. Not one placed by
+    /// `ListDocument`, which knows, as saying so costs work on every frame of a scroll.
+    var reportsFrame = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -784,7 +809,7 @@ struct ItemRow: View {
             }
         }
         .background {
-            if sizes.copiesOnHover {
+            if sizes.copiesOnHover, reportsFrame {
                 // Where the item is, so the pointer can be matched to it
                 GeometryReader { proxy in
                     Color.clear.preference(key: ListItemFramesKey.self, value: [item.title: proxy.frame(in: .named(ListItemFramesKey.space))])

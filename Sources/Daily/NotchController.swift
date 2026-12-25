@@ -29,7 +29,7 @@ final class NotchPanel: NSPanel {
 }
 
 /// Clicks work on the first try, without first focusing the panel.
-final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     /// Set for the List: where the pointer is over this view, from its top-left
