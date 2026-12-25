@@ -1,6 +1,6 @@
 # SkySlip
 
-A Mac app that shows the blog's Daily AI news in the notch.
+A Mac app that shows the Daily AI news in the notch.
 
 ## Priorities
 
@@ -15,8 +15,13 @@ A Mac app that shows the blog's Daily AI news in the notch.
 
 ## The blog
 
-- The app's product page is https://thecuriousengineer.dev/products/skyslip/. The news comes from the blog's Daily, https://thecuriousengineer.dev/daily/, through its feed, `/daily/latest.json`.
-- The app, the README and those two pages describe the same thing, so they should agree: what the app does and promises, its wording, its views, keys and colours. When you work on anything they cover, compare them. If they've drifted, tell me what differs and suggest a change on whichever side is out of date, the blog included. The blog lives in its own repo, so suggest blog changes rather than making them.
+- The app's product page is https://thecuriousengineer.dev/products/skyslip/. It lives in the blog's own repo.
+- The app, the README and that page describe the same thing, so they should agree: what the app does and promises, its wording, its views, keys and colours. When you work on anything they cover, compare them. If they've drifted, tell me what differs and suggest a change on whichever side is out of date, the blog included. Suggest blog changes rather than making them.
+
+## The Daily
+
+- The news is in `daily/`, one JSON file per month, written each morning by a bot that follows `daily/AGENTS.md` and pushes only `daily/` changes to `main` (which doesn't trigger a release). Pushing to `main` publishes it to GitHub Pages (`.github/workflows/daily.yml`): the app's feed, https://skyslip.thecuriousengineer.dev/latest.json, and https://skyslip.thecuriousengineer.dev/rss.xml.
+- Versions up to 1.0.9 read https://thecuriousengineer.dev/daily/latest.json. A temporary workflow in the blog's repo copies `latest.json` there while they update, so a change to its shape must still work in them (`buildFeed` in `scripts/daily/build.mjs`).
 
 ## Docs
 
@@ -33,5 +38,5 @@ A Mac app that shows the blog's Daily AI news in the notch.
 
 ## Branches
 
-- The app is released, so work goes through `dev`: branch from the latest `dev` (local `dev` could be out of date, so pull it first). Never open a PR against `main` or push to `main`, unless I ask. This is only for this repo: the blog's repo still takes its PRs on `main`.
+- The app is released, so app work goes through `dev`: branch from the latest `dev` (local `dev` could be out of date, so pull it first). Never open a PR against `main` or push to `main`, unless I ask (the daily news bot is the exception, and touches only `daily/`). This is only for this repo: the blog's repo still takes its PRs on `main`.
 - Things could be done in parallel: use a worktree unless I say otherwise.
