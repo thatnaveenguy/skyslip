@@ -4377,6 +4377,141 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-26",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Theo Browne open-sourced `t3os`, a headless Ubuntu 26.04 operating system built for coding agents on a spare PC.",
+              "hook": "Across over a trillion tokens of evals, he reports 70%+ fewer tool errors than macOS, up to 2x faster UI tasks, and 3x more parallel agents.",
+              "body": "Provisioned from your main machine via a coding agent onto a spare Intel or AMD PC with USB, preloaded with Claude, Codex and Antigravity auth, GitHub SSH keys, Tailscale, bash defaults and dynamic per-thread xfce displays. 8.0k likes, 458 replies, 4.4k bookmarks.",
+              "links": [
+                {
+                  "label": "Theo Browne's post",
+                  "url": "https://x.com/theo/status/2136532744041607632"
+                },
+                {
+                  "label": "t3os website",
+                  "url": "https://t3os.dev"
+                },
+                {
+                  "label": "GitHub repo",
+                  "url": "https://github.com/pingdotgg/t3os"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Gokhan shared a one-minute walkthrough of ten visual signs that make a UI look AI-generated and how to fix each one.",
+              "hook": "Covers common giveaways like left-bordered cards and ad-like copy, aimed at tightening AI-built interfaces as apps grow more complex.",
+              "body": "Short 63-second video walkthrough (not watched in full) plus follow-up notes on visual and copy patterns that give away AI-built UIs. 18.9k likes, 355 replies, 29.2k bookmarks.",
+              "links": [
+                {
+                  "label": "Gokhan's post",
+                  "url": "https://x.com/gkurttech/status/2136014514784989589"
+                }
+              ]
+            },
+            {
+              "headline": "Geoffrey Huntley described a two-agent workflow that pairs a builder agent with a 15-minute supervisor loop.",
+              "hook": "The second agent reviews the main thread's trajectory, checks roadmap alignment, flags where it is stuck, and injects course-correcting guidance.",
+              "body": "Pairs a main `/goal` coding agent with a scheduled automation agent running every 15 minutes to audit progress and steer the main thread. 115 likes, 32 replies, 118 bookmarks.",
+              "links": [
+                {
+                  "label": "Geoffrey Huntley's post",
+                  "url": "https://x.com/GeoffreyHuntley/status/2136603389522001983"
+                }
+              ]
+            },
+            {
+              "headline": "Riley Brown stopped writing static skill files for his agent and started sending narrated Loom videos instead.",
+              "hook": "He records scene-by-scene breakdowns of YouTube edits he likes and hands the videos to his agent as creative direction for future projects.",
+              "body": "Workflow for transferring editing and creative taste to an agent via narrated screen recordings rather than written skill markdown. 456 likes, 76 replies, 284 bookmarks.",
+              "links": [
+                {
+                  "label": "Riley Brown's post",
+                  "url": "https://x.com/rileybrown/status/2136527574574461122"
+                }
+              ]
+            },
+            {
+              "headline": "Peter Welinder outlined the rise of agentic robotics, where LLMs treat physical tasks as live coding problems.",
+              "hook": "Given camera, sensor and control access, models write and debug classical vision and motion planners on the fly without task-specific training data.",
+              "body": "Explains why LLMs writing and iterating on classical robotics controllers are helping classical robotics generalise, noting current trade-offs in speed, cost and reliability. 265 likes, 48 replies, 153 bookmarks.",
+              "links": [
+                {
+                  "label": "Peter Welinder's post",
+                  "url": "https://x.com/npew/status/2136595923979604240"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "Elon Musk said xAI chose a 1.8T looped model for Grok 4.8 (upcoming), with a beta planned shortly after Christmas.",
+              "hook": "The 1.8T model is in RL after outperforming a 1.7T unlooped run, while a 3.6T looped model has started training and is about 20 days from completion.",
+              "body": "Announced late Dec 24 with Dec 25 technical follow-ups noting that the gains from looping scale non-linearly with model size. 55.3k likes, 3.4k replies, 3.7k bookmarks.",
+              "links": [
+                {
+                  "label": "Elon Musk's post",
+                  "url": "https://x.com/elonmusk/status/2136222634945790377"
+                },
+                {
+                  "label": "Looping follow-up",
+                  "url": "https://x.com/elonmusk/status/2136479778613903643"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "Google Antigravity localised its desktop app into 30 languages with instant switching.",
+              "hook": "It matches your system language on startup, including Hindi, Japanese, Korean and Chinese, and switches live in settings without a restart.",
+              "body": "Supports 30 languages out of the box under Settings > Appearance > Language. 4.3k likes, 315 replies, 316 bookmarks.",
+              "links": [
+                {
+                  "label": "Google Antigravity's post",
+                  "url": "https://x.com/antigravity/status/2136339492994711864"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt published a field guide to what actually ships and stalls in Fortune 500 AI agent builds.",
+              "hook": "Details why Big 4 pilots stall at security review, why graph retrieval beats vector RAG, and three assets enterprises should never outsource.",
+              "body": "Covers PrivateLink, Okta and Entra ID On-Behalf-Of tokens, inline PII tokenisation, AST and domain knowledge graphs, one internal versioned MCP registry, credential-free Docker or gVisor VPC sandboxes with `DRY_RUN=true` burn-in, and keeping CI golden evals, Langfuse/ClickHouse traces and an in-house LLM gateway internal. 3.3k likes, 151 replies, 9.4k bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2136356771535167664"
+                },
+                {
+                  "label": "Six deterministic rules",
+                  "url": "https://x.com/mardehaym/status/2136408361570898255"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
