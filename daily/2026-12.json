@@ -4512,6 +4512,192 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-27",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Addy Osmani published 12 tips for handing Claude Code bigger, longer-running work without losing control.",
+              "hook": "Start by teaching Claude to run and verify your app; in one demo, describing only the outcome cut a CSV export from 3.2 seconds to about 40 ms.",
+              "body": "An X article titled \"How to hand Claude Code bigger work\". Tips include giving Claude the whole ambitious version of a problem (12 crash reports traced to two root causes), having it interview you before a big job, challenging conclusions with a second Claude, Stop hooks that run tests, turning repeated corrections into rules, plain-language auto mode allow/deny rules, cloud jobs, routines and deciding upfront what you will review. 3.0k likes, 176 replies, 7.2k bookmarks.",
+              "links": [
+                {
+                  "label": "Addy Osmani's article",
+                  "url": "https://x.com/addyosmani/status/2136723307953262903"
+                },
+                {
+                  "label": "Claude Code best practices",
+                  "url": "https://code.claude.com/docs/en/best-practices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "The OpenCode team open-sourced Bloodshot, a code-first film studio written in its new Blood programming language.",
+              "hook": "Modelling, path tracing, simulation, editing and sound live in one codebase, and each film compiles to a ~5 MB binary whose frames render deterministically.",
+              "body": "MIT licensed, version 0.1.0, targets Blood 0.0.23, with no backward compatibility before 1.0. Blood (launched 22 December) is a pre-alpha, memory-safe language with typed effects, built-in verification and no garbage collector; its site warns that crypto and TLS are unaudited. Community projects followed, including an MIT browser built in Blood that its makers say is ~4x faster than lightweight headless Chromium (self-reported). Bloodshot post: 2.5k likes, 100 replies, 1.0k bookmarks; repo ~3.1k stars when checked.",
+              "links": [
+                {
+                  "label": "Kit Langton's post",
+                  "url": "https://x.com/kitlangton/status/2136585468942893119"
+                },
+                {
+                  "label": "GitHub repo",
+                  "url": "https://github.com/anomalyco/bloodshot"
+                },
+                {
+                  "label": "Blood language",
+                  "url": "https://blood-lang.org"
+                },
+                {
+                  "label": "Browser built in Blood",
+                  "url": "https://x.com/mynameisyahia/status/2136600291478798415"
+                }
+              ]
+            },
+            {
+              "headline": "Isaac published a glossary of 50 design terms to replace vague requests like \"make it pop\" when prompting AI builders.",
+              "hook": "Each term, from bento grid to masonry and full-bleed, comes with a short definition and a ready-to-adapt request for Claude, v0, Lovable and similar tools.",
+              "body": "X article \"50 design words that make AI build what you actually want\", grouped by layout and other categories. 436 likes, 23 replies, 1.2k bookmarks.",
+              "links": [
+                {
+                  "label": "Isaac's article",
+                  "url": "https://x.com/isaacdsign/status/2136887219574939948"
+                }
+              ]
+            },
+            {
+              "headline": "Gergely Orosz said Codex computer use with GPT Astra finally handled his quarterly corporate expenses on its own.",
+              "hook": "Downloading bank statements and invoices, flagging personal spend and sorting tax categories used to take him about a day each quarter; earlier attempts were only \"meh\".",
+              "body": "He noted he did not have access to Skydive, being in the EU. 602 likes, 187 replies, 126 bookmarks.",
+              "links": [
+                {
+                  "label": "Gergely Orosz's post",
+                  "url": "https://x.com/GergelyOrosz/status/2136736612448907666"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "InclusionAI open-sourced Ling-3.3-flash, a native multimodal MoE model with 560B total and 25B active parameters.",
+              "hook": "It takes text, images and video in a 1M-token context, ships FP8 weights under MIT, and reportedly scores 41 on the AA Intelligence Index, up from 30.",
+              "body": "Released 25 December; API coming soon. Model card figures (as relayed by ModelScope) include HLE Diamond 18.5 to 37.1 and AutomationBench-AA 64.4 to 78.7 versus Ling-3.2-flash; native 1M context serving needs 8x H200/B200-class GPUs. 4.6k likes, 185 replies, 1.4k bookmarks.",
+              "links": [
+                {
+                  "label": "Ant Ling's post",
+                  "url": "https://x.com/AntLingAGI/status/2136548667024883920"
+                },
+                {
+                  "label": "ModelScope summary",
+                  "url": "https://x.com/ModelScope2022/status/2136472607000289625"
+                }
+              ]
+            },
+            {
+              "headline": "Gemini 4 Neon in Antigravity appears to be routing to a newer model checkpoint (unconfirmed).",
+              "hook": "Testers report changed routing and a later knowledge cutoff in Antigravity than in AI Studio; Google has not confirmed a new model.",
+              "body": "Chetaslua reported Neon routing to a new model; Harshith reported Antigravity's Extra High mode answering a knowledge-cutoff question that the AI Studio API version could not. Rumour based on user tests. 1.1k likes, 56 replies.",
+              "links": [
+                {
+                  "label": "Chetaslua's post",
+                  "url": "https://x.com/chetaslua/status/2136867464315343358"
+                },
+                {
+                  "label": "Knowledge-cutoff test",
+                  "url": "https://x.com/HarshithLucky3/status/2136889440446640545"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "Google Antigravity can now deploy full-stack web apps from Remote Agents to a live .cloud.run URL.",
+              "hook": "Hosting on Cloud Run, a Firestore database and Google Sign-In are set up in chat, with up to 10 no-cost apps for eligible Google AI Pro and Ultra users.",
+              "body": "Antigravity Apps works in Remote Agents across the app, web, mobile and CLI (`agy --remote-agent`), not in local sessions; personal accounts only, and the no-cost Starter Tier depends on account and region. 3.8k likes, 117 replies, 3.2k bookmarks.",
+              "links": [
+                {
+                  "label": "Antigravity's post",
+                  "url": "https://x.com/antigravity/status/2136872647807922298"
+                },
+                {
+                  "label": "Deploy and host apps docs",
+                  "url": "https://antigravity.google/docs/apps/"
+                },
+                {
+                  "label": "Walkthrough and starter prompts",
+                  "url": "https://antigravity.google/blog/holiday-virtual-fireplace-with-antigravity-apps/"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt laid out a seven-step playbook for replacing 20-year-old enterprise systems with AI.",
+              "hook": "Map unwritten rules first, lock behaviour with 100+ golden production tests, then migrate one workflow at a time via shadow mode and staged traffic.",
+              "body": "Carousel from his consultancy Limestone Digital (promotional). Also covers a clean API layer in front of the old system and hard checks around coding agents. Self-reported case: a billing rebuild with 2 engineers, 122 merged PRs in 90 days, in production by month 6 against a 7–8 month estimate. 82 likes, 17 replies, 144 bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2136751971029909866"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Thariq",
+              "likes": 11580,
+              "prompt": "while implementing this, keep a running list of the taste and design decisions you run into that weren't in my prompt. Output them for me at the end, along with the other options you considered for each one.",
+              "why": "Surfaces the unstated choices an agent makes on your behalf, so you can catch slop and redirect taste calls instead of discovering them later.",
+              "setup": "Append to any implementation request.",
+              "links": [
+                {
+                  "label": "Thariq's post",
+                  "url": "https://x.com/trq212/status/2136923689232855137"
+                },
+                {
+                  "label": "Example output",
+                  "url": "https://x.com/trq212/status/2136923893533376975"
+                }
+              ]
+            },
+            {
+              "author": "Greg Isenberg",
+              "likes": 2569,
+              "prompt": "I want to hand off a job to you.\nInterview me first. Ask one question at a time, 10 at most.\n\nThen write job.md with:\n- the mission, in one sentence\n- the tasks you will do\n- what you will read\n- what you are not allowed to do\n- what needs my ok\n- your schedule\n- how we will both know the work is good",
+              "why": "Turns a vague hand-off into a written job spec with limits, approvals and a definition of good work before an agent starts.",
+              "setup": "Paste into any AI agent before delegating a recurring job.",
+              "links": [
+                {
+                  "label": "Greg Isenberg's post",
+                  "url": "https://x.com/gregisenberg/status/2136834481025925190"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
