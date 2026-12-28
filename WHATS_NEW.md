@@ -6,6 +6,9 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Bookmarks.** Keep a post with its bookmark icon or ⌘D, and press B to find it again, long after its week. <!-- icon: bookmark -->
+- **Closest match first.** ⌘F looks through your bookmarks too, and the best match from any day comes first. <!-- icon: magnifyingglass -->
+
 ## 1.0.9
 
 - **Search the week.** Press ⌘F in the open day to find any story from the last seven days, or pick a section to see all of it. <!-- icon: magnifyingglass -->

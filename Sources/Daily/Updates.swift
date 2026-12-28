@@ -43,7 +43,9 @@ final class Updates: NSObject, ObservableObject {
 
     init(
         isPanelBusy: @escaping @MainActor () -> Bool = { false },
-        hasOtherWindows: @escaping @MainActor () -> Bool = { NSApp.windows.contains { $0.isVisible && !($0 is NotchPanel) } },
+        // About's and Sparkle's windows have title bars. The panel doesn't, nor
+        // does the menu bar icon, which has a window of its own in NSApp.windows.
+        hasOtherWindows: @escaping @MainActor () -> Bool = { NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) } },
         idleSeconds: @escaping @MainActor () -> TimeInterval = { NotchModel.idleSeconds() }
     ) {
         self.isPanelBusy = isPanelBusy
