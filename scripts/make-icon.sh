@@ -11,7 +11,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 swift scripts/make-icon.swift "$TMP/AppIcon.iconset"
 iconutil -c icns "$TMP/AppIcon.iconset" -o Support/AppIcon.icns
-mkdir -p docs/screenshots
 swift scripts/make-icon.swift --png docs/screenshots/icon.png 256
 echo Support/AppIcon.icns
 echo docs/screenshots/icon.png

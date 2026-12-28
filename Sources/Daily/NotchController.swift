@@ -17,7 +17,6 @@ final class NotchPanel: NSPanel {
         hasShadow = false
         isMovable = false
         hidesOnDeactivate = false
-        isReleasedWhenClosed = false
         animationBehavior = .none
         acceptsMouseMovedEvents = true
     }
@@ -25,7 +24,16 @@ final class NotchPanel: NSPanel {
     // Becomes key when pulled down, for the arrow keys and Esc, without
     // activating the app or taking focus from what's in front.
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+}
+
+extension Timer {
+    /// A one-shot timer on the main thread. In `.common` modes, so it still fires
+    /// while a menu or a modal alert (Sparkle's "You're up to date!") is open.
+    @MainActor static func once(after seconds: TimeInterval, _ action: @escaping @MainActor () -> Void) -> Timer {
+        let timer = Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated { action() } }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
 }
 
 /// Clicks work on the first try, without first focusing the panel.
@@ -82,8 +90,11 @@ final class NotchController {
     private let panel = NotchPanel()
     private let statusItem: MenuBarStatusItem
     private var screen: NSScreen?
-    private var localInputMonitor: Any?
     private var outsideClickMonitors: [Any] = []
+    /// Set for a few seconds after an ⌥-open (`keepKeysWhileOpening`).
+    private var browserObserver: NSObjectProtocol?
+    private var browserObserverTimer: Timer?
+    private var keyLossObserver: NSObjectProtocol?
     private var mouseMoveMonitors: [Any] = []
     private var cancellables: Set<AnyCancellable> = []
     private var scrollPager = ScrollPager()
@@ -109,7 +120,9 @@ final class NotchController {
     /// change until it has faded in at its new place (`fadeOutForPlacement`).
     /// Meanwhile `apply` leaves the panel's alpha to the fade.
     private var placementFading = false
-    private var menuObservers: [NSObjectProtocol] = []
+    /// While the pill shows where the app went, just after a move to the notch
+    /// (`showArrival`). Nil the rest of the time.
+    private var arrivalTimer: Timer?
     /// One of the app's menus is open. Its pointer-move monitors are taken
     /// down meanwhile: while a global mouse-moved monitor is installed, macOS
     /// starves the background mouse-moved events copied to a non-front app's
@@ -131,7 +144,7 @@ final class NotchController {
         model.canPop = { [weak panel] in panel?.isOnActiveSpace ?? false }
         // Menus post these on the main thread; a nil queue runs them there and
         // then, before the menu draws.
-        menuObservers = [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)].map { name, began in
+        for (name, began) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self, weak model] _ in
                 MainActor.assumeIsolated {
                     model?.menuTracking(began: began)
@@ -152,6 +165,7 @@ final class NotchController {
         }
         // No mouse-moved events come during a drag: the drag says where it is.
         model.dragOutMoved = { [weak self] point in self?.passClicksOutsideShape(at: point) }
+        model.willOpenInBackground = { [weak self] url in self?.keepKeysWhileOpening(url) }
         model.willChangeMode = { [weak self] next in self?.growPanelBeforeModeChange(to: next) }
         model.hideBeforePlacementChange = { [weak self] change in
             guard let self else { return change() }
@@ -191,7 +205,10 @@ final class NotchController {
             .removeDuplicates()
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] placement in self?.applyPlacement(placement) }
+            .sink { [weak self] placement in
+                self?.applyPlacement(placement)
+                if placement == .notch { self?.showArrival() }
+            }
             .store(in: &cancellables)
         // Open, the panel fits List and Cards both (`NotchLayout.panelSize`), and
         // is a little taller while the "Showing …" line is up. Switching between
@@ -283,11 +300,16 @@ final class NotchController {
             .store(in: &cancellables)
     }
 
-    /// Moves to the notched screen (or the primary one) and fits the current mode.
-    func reposition() {
+    /// Drops a shrink still to come: its timer, and its frame change after a commit.
+    private func cancelShrink() {
         shrinkTimer?.invalidate()
         shrinkTimer = nil
         shrinkGeneration += 1
+    }
+
+    /// Moves to the notched screen (or the primary one) and fits the current mode.
+    func reposition() {
+        cancelShrink()
         resolveScreen()
         guard screen != nil else { return }
         if model.placement == .menuBar && model.mode != .peek && model.mode != .expanded {
@@ -305,6 +327,10 @@ final class NotchController {
     }
 
     private func applyPlacement(_ placement: Placement) {
+        arrivalTimer?.invalidate()
+        arrivalTimer = nil
+        // A hover's pill is the notch's: kept, it would be up already on the way back.
+        if placement == .menuBar, model.state.phase == .hoveredPill { model.leavePill() }
         stopWaitingForIcon()
         gaveUpOnIcon = false
         statusItem.setVisible(placement == .menuBar)
@@ -312,23 +338,47 @@ final class NotchController {
         apply(model.mode)
         updateMonitors(for: model.state.phase)
         model.renderToken += 1
-        // Waiting for the menu bar icon, the panel fades in once it's placed.
-        if iconWait == nil { fadeInAfterPlacement() }
+        fadeInAfterPlacement()
     }
 
     /// Whether the panel shows something people are looking at: the peek or the day.
     private var panelIsOpen: Bool { model.mode == .peek || model.mode == .expanded }
 
+    /// Moved to the notch, the app shows where it went: the pill grows out of
+    /// the notch, and goes back as it does after a hover, once it's been seen
+    /// and the pointer is off it.
+    private func showArrival() {
+        // Unread, the pill is up already, and stays.
+        guard model.mode == .hidden else { return }
+        // See-through for a moment, so nothing of a day that has just closed
+        // shows beside the notch.
+        panel.alphaValue = 0
+        arrivalTimer = .once(after: 0.25) { [weak self] in
+            guard let self else { return }
+            self.arrivalTimer = nil
+            self.panel.alphaValue = 1
+            guard self.model.mode == .hidden, self.panel.isOnActiveSpace else { return }
+            self.arrivalTimer = .once(after: 1.2) { [weak self] in
+                guard let self else { return }
+                self.arrivalTimer = nil
+                self.mouseMoved()
+            }
+            self.model.hoverNotch()
+        }
+    }
+
     /// Moving between the notch and the menu bar with the panel open, the
-    /// panel fades out where it is, in the look it has there, and fades in at
-    /// its new place, as menu bar popovers appear. Without it, the views
-    /// restyled in place and then jumped. Closed, the change is immediate.
+    /// panel fades out where it is, in the look it has there. Under the menu bar
+    /// icon it fades in again, as menu bar popovers appear. Going to the notch,
+    /// the day closes, and the pill shows where it went (`showArrival`). Without
+    /// the fade, the views restyled in place and then jumped. Closed, the change
+    /// is immediate.
     private func fadeOutForPlacement(then change: @escaping @MainActor () -> Void) {
         guard panelIsOpen, panel.alphaValue > 0 || placementFading else { return change() }
         placementFading = true
         placementFadeGeneration += 1
         let generation = placementFadeGeneration
-        if debugHooks != nil { DebugHooks.log("placement fade out from \(Int(panel.frame.minX)),\(Int(panel.frame.minY))") }
+        DebugHooks.log("placement fade out from \(Int(panel.frame.minX)),\(Int(panel.frame.minY))")
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Self.reduceMotion ? 0.08 : 0.14
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -337,12 +387,20 @@ final class NotchController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let before = self.model.placement
+                if before == .menuBar, self.model.requestedPlacement == .notch, self.panelIsOpen {
+                    // Out of sight already: its closing animation would carry on at the notch.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { self.model.collapse() }
+                }
                 // Always made, even if the panel closed meanwhile.
                 change()
+                // Moved: `applyPlacement` shows the panel, once it's in its new place.
+                guard self.model.placement == before else { return }
                 if generation != self.placementFadeGeneration {
                     // Closed meanwhile (`endPlacementFade`): this fade ran to 0 over what `apply` set.
                     if !self.placementFading { self.panel.alphaValue = self.restingAlpha }
-                } else if self.model.placement == before {
+                } else {
                     // Asked back to where it was before the fade ended: nothing moves, so fade in here.
                     self.fadeInAfterPlacement()
                 }
@@ -351,9 +409,11 @@ final class NotchController {
     }
 
     /// Ends a placement fade: fades the open panel in at its new place, or,
-    /// if it closed meanwhile, gives it the alpha `apply` would have.
+    /// if it closed meanwhile, gives it the alpha `apply` would have. While the
+    /// panel waits for the menu bar icon, it does nothing: `waitForIcon` calls
+    /// it again once the panel is placed.
     private func fadeInAfterPlacement() {
-        guard placementFading else { return }
+        guard placementFading, iconWait == nil else { return }
         placementFadeGeneration += 1
         let generation = placementFadeGeneration
         guard panelIsOpen else {
@@ -361,7 +421,7 @@ final class NotchController {
             panel.alphaValue = restingAlpha
             return
         }
-        if debugHooks != nil { DebugHooks.log("placement fade in at \(Int(panel.frame.minX)),\(Int(panel.frame.minY)) \(Int(panel.frame.width))x\(Int(panel.frame.height))") }
+        DebugHooks.log("placement fade in at \(Int(panel.frame.minX)),\(Int(panel.frame.minY)) \(Int(panel.frame.width))x\(Int(panel.frame.height))")
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Self.reduceMotion ? 0.1 : 0.2
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -377,7 +437,7 @@ final class NotchController {
                 self.placementFading = false
                 // The mode may have changed during the fade: end on the alpha it wants.
                 self.panel.alphaValue = self.restingAlpha
-                if self.debugHooks != nil { DebugHooks.log("placement fade done, alpha=\(self.panel.alphaValue)") }
+                DebugHooks.log("placement fade done, alpha=\(self.panel.alphaValue)")
             }
         })
     }
@@ -402,7 +462,7 @@ final class NotchController {
     private static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// The panel's frame in `mode`.
-    private func frame(for mode: NotchModel.Mode) -> NSRect {
+    private func frame(for mode: NotchMode) -> NSRect {
         frame(for: NotchLayout.panelSize(for: mode, model: model))
     }
 
@@ -411,7 +471,7 @@ final class NotchController {
     /// In Menu Bar mode it goes by the span the panel was placed in, as the
     /// views do, rather than by where the icon is now: other apps' icons can
     /// move it while the panel is open.
-    private func shapeFrame(for mode: NotchModel.Mode) -> NSRect {
+    private func shapeFrame(for mode: NotchMode) -> NSRect {
         let size = NotchLayout.size(for: mode, model: model)
         guard model.placement == .menuBar, let span = model.menuBarSpan else { return frame(for: size) }
         return NSRect(x: span.minX(width: size.width), y: panel.frame.maxY - size.height, width: size.width, height: size.height)
@@ -426,7 +486,7 @@ final class NotchController {
         let outside = !shapeFrame(for: .expanded).contains(point)
         guard panel.ignoresMouseEvents != outside else { return }
         panel.ignoresMouseEvents = outside
-        if debugHooks != nil { DebugHooks.log("clicks at \(Int(point.x)),\(Int(point.y)) \(outside ? "pass through, beside the shape" : "are the panel's")") }
+        DebugHooks.log("clicks at \(Int(point.x)),\(Int(point.y)) \(outside ? "pass through, beside the shape" : "are the panel's")")
     }
 
     /// Where the panel goes in Menu Bar mode: the span along the menu bar
@@ -475,10 +535,8 @@ final class NotchController {
         }
         let room = CGSize(width: max(target.width, panel.frame.width), height: max(target.height, panel.frame.height))
         guard room != panel.frame.size else { return }
-        shrinkTimer?.invalidate()
-        shrinkTimer = nil
-        shrinkGeneration += 1
-        if debugHooks != nil { DebugHooks.log("grow \(Int(room.width))x\(Int(room.height)) from \(Int(panel.frame.width))x\(Int(panel.frame.height)) before \(next.mode)") }
+        cancelShrink()
+        DebugHooks.log("grow \(Int(room.width))x\(Int(room.height)) from \(Int(panel.frame.width))x\(Int(panel.frame.height)) before \(next.mode)")
         setPanelFrame(frame(for: room), display: true)
     }
 
@@ -491,7 +549,7 @@ final class NotchController {
     private func waitForIcon() -> Bool {
         guard !gaveUpOnIcon, let window = statusItem.buttonWindow, !statusItem.isPlaced else { return false }
         guard iconWait == nil else { return true }
-        if debugHooks != nil { DebugHooks.log("menu bar icon not placed yet at \(Int(window.frame.minX)),\(Int(window.frame.minY)); waiting for it to move") }
+        DebugHooks.log("menu bar icon not placed yet at \(Int(window.frame.minX)),\(Int(window.frame.minY)); waiting for it to move")
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification, object: window, queue: .main
         ) { [weak self] _ in
@@ -500,22 +558,17 @@ final class NotchController {
                 self.stopWaitingForIcon()
                 self.reposition()
                 self.fadeInAfterPlacement()
-                if self.debugHooks != nil {
-                    DebugHooks.log("menu bar icon moved to \(Int(window.frame.minX)),\(Int(window.frame.minY)); panel=\(Int(self.panel.frame.minX)),\(Int(self.panel.frame.minY)) \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))")
-                }
+                DebugHooks.log("menu bar icon moved to \(Int(window.frame.minX)),\(Int(window.frame.minY)); panel=\(Int(self.panel.frame.minX)),\(Int(self.panel.frame.minY)) \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))")
             }
         }
-        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.debugHooks != nil { DebugHooks.log("menu bar icon still not placed after 1 s; placing without it") }
-                self.stopWaitingForIcon()
-                self.gaveUpOnIcon = true
-                self.reposition()
-                self.fadeInAfterPlacement()
-            }
+        let timer = Timer.once(after: 1) { [weak self] in
+            guard let self else { return }
+            DebugHooks.log("menu bar icon still not placed after 1 s; placing without it")
+            self.stopWaitingForIcon()
+            self.gaveUpOnIcon = true
+            self.reposition()
+            self.fadeInAfterPlacement()
         }
-        RunLoop.main.add(timer, forMode: .common)
         iconWait = (observer, timer)
         return true
     }
@@ -576,19 +629,14 @@ final class NotchController {
         )
     }
 
-    private func apply(_ mode: NotchModel.Mode) {
-        if debugHooks != nil { DebugHooks.log("apply \(mode) placement=\(model.placement.rawValue) visible=\(panel.occlusionState.contains(.visible))") }
+    private func apply(_ mode: NotchMode) {
+        DebugHooks.log("apply \(mode) placement=\(model.placement.rawValue) visible=\(panel.occlusionState.contains(.visible))")
         // Asked before anything below changes the panel.
         let wasSteadilyShown = isSteadilyShown
         if !isShown && mode != .hidden { appearedAt = ProcessInfo.processInfo.systemUptime }
-        shrinkTimer?.invalidate()
-        shrinkTimer = nil
-        shrinkGeneration += 1
+        cancelShrink()
         rebuildTimer?.invalidate()
         rebuildTimer = nil
-        if mode != .hidden && model.isHiddenSettled {
-            model.setHiddenSettled(false)
-        }
         if mode != .expanded {
             scrollPager.reset()
         }
@@ -606,26 +654,14 @@ final class NotchController {
                 if panel.isKeyWindow { panel.resignKey() }
                 return
             }
-            if mode != .expanded {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.model.mode == mode, self.model.placement == .menuBar else { return }
-                    self.fit(NotchLayout.panelSize(for: mode, model: self.model)) { [weak self] in
-                        self?.model.mode == mode && self?.model.placement == .menuBar
-                    }
-                    if !self.placementFading { self.panel.alphaValue = 1 }
-                    self.panel.orderFrontRegardless()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.model.mode == mode, self.model.placement == .menuBar else { return }
+                self.fit(NotchLayout.panelSize(for: mode, model: self.model)) { [weak self] in
+                    self?.model.mode == mode && self?.model.placement == .menuBar
                 }
-            } else {
-                // Fit immediately on the next tick via the expanded size publisher or now if unchanged.
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.model.mode == .expanded, self.model.placement == .menuBar else { return }
-                    self.fit(NotchLayout.panelSize(for: .expanded, model: self.model)) { [weak self] in
-                        self?.model.mode == .expanded && self?.model.placement == .menuBar
-                    }
-                    if !self.placementFading { self.panel.alphaValue = 1 }
-                    self.panel.orderFrontRegardless()
-                    self.panel.makeKey()
-                }
+                if !self.placementFading { self.panel.alphaValue = 1 }
+                self.panel.orderFrontRegardless()
+                if mode == .expanded { self.panel.makeKey() }
             }
             scheduleRebuild(for: mode, wasSteadilyShown: wasSteadilyShown)
             return
@@ -666,7 +702,7 @@ final class NotchController {
     /// A fade-out still to finish leaves the placement change to its end.
     private func endPlacementFade() {
         guard placementFading else { return }
-        if debugHooks != nil { DebugHooks.log("placement fade ended: closed mid-fade") }
+        DebugHooks.log("placement fade ended: closed mid-fade")
         placementFading = false
         placementFadeGeneration += 1
     }
@@ -680,26 +716,21 @@ final class NotchController {
     /// running, and the rebuild would lay the whole day out a second time,
     /// half a second into the open. Every other change still rebuilds: closing
     /// too, as an alert can stop its animation part-way.
-    private func scheduleRebuild(for mode: NotchModel.Mode, wasSteadilyShown: Bool) {
-        rebuildTimer?.invalidate()
+    private func scheduleRebuild(for mode: NotchMode, wasSteadilyShown: Bool) {
         let appearedAt = appearedAt
-        let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.model.mode == mode else { return }
-                self.rebuildTimer = nil
-                if mode == .expanded, wasSteadilyShown, self.appearedAt == appearedAt,
-                   self.panel.isOnActiveSpace, self.panel.occlusionState.contains(.visible) {
-                    if self.debugHooks != nil { DebugHooks.log("no safeguard rebuild: the panel was on screen throughout") }
-                    return
-                }
-                if mode == .hidden, self.model.placement == .notch {
-                    self.model.setHiddenSettled(true)
-                }
-                self.model.renderToken += 1
+        rebuildTimer = .once(after: 0.5) { [weak self] in
+            guard let self, self.model.mode == mode else { return }
+            self.rebuildTimer = nil
+            if mode == .expanded, wasSteadilyShown, self.appearedAt == appearedAt,
+               self.panel.isOnActiveSpace, self.panel.occlusionState.contains(.visible) {
+                DebugHooks.log("no safeguard rebuild: the panel was on screen throughout")
+                return
             }
+            if mode == .hidden, self.model.placement == .notch {
+                self.model.isHiddenSettled = true
+            }
+            self.model.renderToken += 1
         }
-        RunLoop.main.add(timer, forMode: .common)
-        rebuildTimer = timer
     }
 
     /// Fits the panel to `target` without clipping the shape as it animates: first
@@ -707,45 +738,39 @@ final class NotchController {
     /// Cards, for instance, before it narrows), and once the animation is done it
     /// fits the new shape, if `stillCurrent` holds.
     private func fit(_ target: CGSize, stillCurrent: @escaping () -> Bool) {
-        shrinkTimer?.invalidate()
-        shrinkTimer = nil
-        shrinkGeneration += 1
+        cancelShrink()
         let generation = shrinkGeneration
         let room = CGSize(width: max(target.width, panel.frame.width), height: max(target.height, panel.frame.height))
-        if debugHooks != nil { DebugHooks.log("fit \(Int(target.width))x\(Int(target.height)) from \(Int(panel.frame.width))x\(Int(panel.frame.height))") }
+        DebugHooks.log("fit \(Int(target.width))x\(Int(target.height)) from \(Int(panel.frame.width))x\(Int(panel.frame.height))")
         if room != panel.frame.size {
             setPanelFrame(frame(for: room), display: true)
         }
         if room != target {
             // Wait past `.panelClose` (critically damped 0.28 s spring settles
             // below 0.1 pt by 0.5 s) so the window never resizes mid-spring.
-            let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, generation == self.shrinkGeneration, stillCurrent() else { return }
-                    self.shrinkTimer = nil
-                    if self.model.placement == .notch && self.model.mode == .hidden {
-                        // Clear the hidden notch fill behind the physical notch
-                        // and let SwiftUI commit that transparent frame before
-                        // shrinking the window, so shrinking from expanded back
-                        // to hidden can never stretch or flash black pixels.
-                        self.rebuildTimer?.invalidate()
-                        self.rebuildTimer = nil
-                        self.model.setHiddenSettled(true)
-                        self.model.renderToken += 1
-                        self.afterNextCommit { [weak self] in
-                            guard let self, generation == self.shrinkGeneration, stillCurrent(),
-                                  self.model.mode == .hidden, self.model.isHiddenSettled else { return }
-                            self.setPanelFrame(self.frame(for: self.model.mode), display: true)
-                            if self.debugHooks != nil { DebugHooks.log("fitted \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))") }
-                        }
-                    } else {
+            shrinkTimer = .once(after: 0.5) { [weak self] in
+                guard let self, generation == self.shrinkGeneration, stillCurrent() else { return }
+                self.shrinkTimer = nil
+                if self.model.placement == .notch && self.model.mode == .hidden {
+                    // Clear the hidden notch fill behind the physical notch
+                    // and let SwiftUI commit that transparent frame before
+                    // shrinking the window, so shrinking from expanded back
+                    // to hidden can never stretch or flash black pixels.
+                    self.rebuildTimer?.invalidate()
+                    self.rebuildTimer = nil
+                    self.model.isHiddenSettled = true
+                    self.model.renderToken += 1
+                    self.afterNextCommit { [weak self] in
+                        guard let self, generation == self.shrinkGeneration, stillCurrent(),
+                              self.model.mode == .hidden, self.model.isHiddenSettled else { return }
                         self.setPanelFrame(self.frame(for: self.model.mode), display: true)
-                        if self.debugHooks != nil { DebugHooks.log("fitted \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))") }
+                        DebugHooks.log("fitted \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))")
                     }
+                } else {
+                    self.setPanelFrame(self.frame(for: self.model.mode), display: true)
+                    DebugHooks.log("fitted \(Int(self.panel.frame.width))x\(Int(self.panel.frame.height))")
                 }
             }
-            RunLoop.main.add(timer, forMode: .common)
-            shrinkTimer = timer
         }
     }
 
@@ -761,6 +786,62 @@ final class NotchController {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
+    /// Some browsers (Brave, for one) come to the front for a link even when
+    /// asked to open it in the background, and take the keyboard with them:
+    /// the next ⌥Space or Esc would go to the browser. If the browser comes
+    /// forward for this post, the panel takes the keys back, once. It listens
+    /// for a few seconds after an ⌥-open, and not at all otherwise.
+    private func keepKeysWhileOpening(_ url: URL) {
+        stopKeepingKeys()
+        guard let browser = NSWorkspace.shared.urlForApplication(toOpen: url)?.standardizedFileURL else { return }
+        browserObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleURL?.standardizedFileURL == browser else { return }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Usually the panel is still key here and loses the keys a moment
+                // later, and `makeKey()` on a key window does nothing: wait for that.
+                if self.debugHooks != nil { DebugHooks.log("browser came forward, key=\(self.panel.isKeyWindow)") }
+                guard self.panel.isKeyWindow else { return self.takeKeysBack() }
+                guard self.keyLossObserver == nil else { return }
+                self.keyLossObserver = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: self.panel, queue: .main
+                ) { [weak self] _ in
+                    // The next turn, once AppKit is done giving the keys up.
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.takeKeysBack() } }
+                }
+            }
+        }
+        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopKeepingKeys() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        browserObserverTimer = timer
+    }
+
+    private func takeKeysBack() {
+        // Already taken back, too late, or the panel closed meanwhile.
+        guard browserObserver != nil else { return }
+        stopKeepingKeys()
+        // A click in the browser has closed the panel by now.
+        guard model.mode == .expanded else { return }
+        panel.makeKey()
+        // ⌘ may still be held for the next ⌥⌘1–⌥⌘9: its badges went with the keys.
+        updateShortcutHints(NSEvent.modifierFlags)
+        if debugHooks != nil { DebugHooks.log("panel takes the keys back, key=\(panel.isKeyWindow)") }
+    }
+
+    private func stopKeepingKeys() {
+        if let keyLossObserver { NotificationCenter.default.removeObserver(keyLossObserver) }
+        keyLossObserver = nil
+        browserObserverTimer?.invalidate()
+        browserObserverTimer = nil
+        if let browserObserver { NSWorkspace.shared.notificationCenter.removeObserver(browserObserver) }
+        browserObserver = nil
+    }
+
     private func installLocalInputMonitor() {
         // Return nil for consumed events so they don't reach the panel and make
         // macOS beep. Returning a Sendable Bool from `assumeIsolated` avoids
@@ -768,7 +849,7 @@ final class NotchController {
         // A local monitor hears only events sent to this app's own windows, so
         // `.flagsChanged` costs nothing while someone types elsewhere: it fires
         // only for modifier keys pressed while the pulled-down panel takes keys.
-        localInputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel], handler: { [weak self] event in
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel], handler: { [weak self] event in
             let consumed = MainActor.assumeIsolated {
                 self?.consume(event) ?? false
             }
@@ -804,7 +885,7 @@ final class NotchController {
                         guard let self, self.model.mode == .expanded,
                               let window = event.window,
                               window !== self.panel,
-                              !self.statusItem.owns(window),
+                              window !== self.statusItem.buttonWindow,
                               window.level.rawValue < NSWindow.Level.popUpMenu.rawValue
                         else { return }
                         DebugHooks.log("click on our \(type(of: window)) collapses")
@@ -868,19 +949,15 @@ final class NotchController {
             guard wait > 0 else { return model.hoverNotch() }
             // Still on the notch when the wait is up, wherever the last move
             // event left it: then the pill shows.
-            let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.hoverTimer = nil
-                    guard self.model.mode == .hidden, self.model.placement == .notch, self.isOnNotch(NSEvent.mouseLocation),
-                          self.panel.isOnActiveSpace else { return }
-                    self.model.hoverNotch()
-                }
+            hoverTimer = .once(after: wait) { [weak self] in
+                guard let self else { return }
+                self.hoverTimer = nil
+                guard self.model.mode == .hidden, self.model.placement == .notch, self.isOnNotch(NSEvent.mouseLocation),
+                      self.panel.isOnActiveSpace else { return }
+                self.model.hoverNotch()
             }
-            RunLoop.main.add(timer, forMode: .common)
-            hoverTimer = timer
         case .pill:
-            guard model.placement == .notch else { return }
+            guard model.placement == .notch, arrivalTimer == nil else { return }
             if !frame(for: .pill).insetBy(dx: -8, dy: -8).contains(point) {
                 if model.state.phase == .hoveredPill { hoverDwell.pointerLeft(at: ProcessInfo.processInfo.systemUptime) }
                 model.leavePill()
@@ -907,26 +984,13 @@ final class NotchController {
         hoverTimer = nil
     }
 
-    /// Esc closes. ⌘C copies the List item under the pointer, or the card in
-    /// front, as its Copy icon would. In Cards, ↑ brings the next card up from below and ↓ the
-    /// previous one back down, like a phone feed, unless the arrows are switched
-    /// from the menu (`CardArrowKeys`). In List, the same keys bring the next or
-    /// previous item to the top, the same way round (`ListKeyScroll`). ←/→ move between days and T jumps back
-    /// to today. These are the blog's keys. A held key's repeats don't animate.
-    /// A swipe or the scroll wheel pages the cards too, one card per swipe, and
-    /// a sideways swipe changes the day, in Cards and List.
-    /// While a card's sheet (a whole prompt or story) is open, Esc closes the sheet rather than the day,
-    /// and scrolling stays in the sheet. The arrow keys still move on, closing it.
-    /// In List, ⌘1 to ⌘9 open the day's first nine items, and holding ⌘ alone
-    /// shows each one's number (`ListShortcut`).
-    /// In Cards, Space opens the card in front, as a
-    /// click on it does, and on the blog.
-    /// In List, ⌘+ and ⌘− make the text a size bigger or smaller (`TextSize`),
-    /// as in Mail, Messages and News, with a tip at either end. Cards keep one size for everyone.
-    /// ⌘F searches the week, from List or Cards (`consumeWhileSearching`).
+    /// The pulled-down day's keys and swipes, noted where each is handled below.
+    /// ↑ and ↓ move the same way round in Cards and List, unless the arrows are
+    /// switched from the menu (`CardArrowKeys`).
     /// Other keys do nothing, quietly: outside the search nothing in the panel
     /// takes typing, so passing them on would only make macOS beep. Other ⌘
-    /// shortcuts still go through.
+    /// shortcuts still go through. While a card's sheet is open, scrolling stays
+    /// in it, and the arrow keys still move on, closing it.
     /// Returns true if the event was consumed and should not be forwarded to the panel.
     private func consume(_ event: NSEvent) -> Bool {
         guard model.mode == .expanded, event.window === panel || event.window == nil else { return false }
@@ -938,49 +1002,73 @@ final class NotchController {
             return false
         }
         if event.type == .keyDown {
-            // Any key, ⌘C or ⌘+ among them, puts the badges away.
-            hideShortcutHints()
-            // ⌘F: the search field, from List or Cards, over What's New too
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            // ⌘1–⌘9, or ⌥⌘1–⌥⌘9 to keep the panel open
+            let listNumber = modifiers == .command || modifiers == [.command, .option]
+                ? ListShortcut.number(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) : nil
+            // Any key, ⌘C or ⌘+ among them, puts the badges away, except
+            // ⌥⌘1–⌥⌘9: they stay for the next post while the keys are held.
+            if listNumber == nil || modifiers == .command { hideShortcutHints() }
+            // ⌘F: the search field, from List or Cards, over a sheet too
+            if modifiers == .command,
                event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == 3 {
                 model.startSearch()
                 return true
             }
-            if model.isSearching, model.whatsNew == nil, model.viewMode == .list,
+            if model.isSearching, !model.isCovered, model.viewMode == .list,
                let consumed = consumeWhileSearching(event) {
                 return consumed
             }
             if event.modifierFlags.contains(.command) {
-                let commandAlone = event.modifierFlags.intersection([.shift, .option, .control]).isEmpty
+                let commandAlone = modifiers == .command
                 // ⌘C: the List item under the pointer, or the card in front
                 let isC = event.charactersIgnoringModifiers?.lowercased() == "c" || event.keyCode == 8
                 if isC, commandAlone, model.copyForKeyboard() { return true }
-                // ⌘1–⌘9: open that item in List
-                if commandAlone, let number = ListShortcut.number(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers),
-                   model.openListItem(number: number) { return true }
+                // ⌘D: bookmarks it, or removes its bookmark. Held, it does it once.
+                if commandAlone, KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) == "d",
+                   event.isARepeat || model.bookmarkForKeyboard() { return true }
+                // ⌘1–⌘9: open that item in List, once however long it's held
+                if let listNumber {
+                    if event.isARepeat { return true }
+                    if model.openListItem(number: listNumber, keepingPanel: !commandAlone) { return true }
+                }
                 guard model.viewMode == .list,
-                      let step = TextSize.shortcutStep(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) else { return false }
+                      let step = TextSize.shortcutStep(characters: event.charactersIgnoringModifiers) else { return false }
                 // At the biggest or smallest size, it stays there and says so.
                 model.stepTextSize(step)
                 return true
             }
-            if !event.modifierFlags.intersection([.control, .option]).isEmpty { return true }
-            // What's new sits over the day: Esc closes it, and the keys that
-            // would move the day or card under it wait until it's gone.
-            if model.whatsNew != nil {
-                if event.keyCode == 53 { model.closeWhatsNew() }
+            // ⌃ and ⌥ keys do nothing, but for ⌥Space, below
+            let isSpace = event.keyCode == 49
+            if !modifiers.isDisjoint(with: [.control, .option]), !(isSpace && modifiers.isOptionAlone) { return true }
+            // ?: every shortcut, over the day (in place of What's New), and away again
+            if ShortcutList.isQuestionMark(event.characters) {
+                guard !event.isARepeat else { return true }
+                if model.showsShortcutsSheet { model.closeShortcutsSheet() } else { model.showShortcutsSheet() }
                 return true
             }
-            let chars = event.charactersIgnoringModifiers
-            let isNonASCII = chars?.unicodeScalars.contains(where: { !$0.isASCII }) == true
-            if chars?.lowercased() == "t" || (isNonASCII && event.keyCode == 17) {
+            // What's new and the shortcuts sit over the day: Esc closes them, and
+            // the keys that would move the day or card under them wait until they're gone.
+            if model.isCovered {
+                if event.keyCode == 53 { model.closeCover() }
+                return true
+            }
+            switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
+            case "t":
                 model.showToday()
                 return true
+            case "b":
+                model.showBookmarks()
+                return true
+            case "v":
+                // Held, it switches once.
+                if !event.isARepeat { model.switchToOtherView() }
+                return true
+            default: break
             }
-            // Space, in Cards: the card in front. Held, it
-            // opens it once (the panel closes as it opens).
-            if event.keyCode == 49 {
-                if !event.isARepeat { model.openCardForKeyboard() }
+            // Space, in Cards: the card in front. Held, it opens it once.
+            if isSpace {
+                if !event.isARepeat { model.openCardForKeyboard(keepingPanel: modifiers.isOptionAlone) }
                 return true
             }
             // Held down, a key's repeats change the card or day without animating:
@@ -1004,8 +1092,8 @@ final class NotchController {
         guard event.type == .scrollWheel else { return false }
         let phase = Self.scrollPhase(of: event)
         let time = ProcessInfo.processInfo.systemUptime
-        if model.whatsNew != nil {
-            // Its notes scroll; nothing pages or changes the day under it.
+        if model.isCovered {
+            // What's New's notes scroll; nothing pages or changes the day under it.
             scrollPager.reset()
             return false
         }
@@ -1033,12 +1121,12 @@ final class NotchController {
     }
 
     /// A key while the search field is open. Typing goes to the field: letters
-    /// (T too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
+    /// (T, B, V and ? too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
     /// text selected in it, which with no Edit menu in the menu bar would
     /// otherwise do nothing. The day's keys work on the results: Esc closes the
     /// search (the next Esc closes the day), Return opens the result at the
     /// top, ↑ and ↓ step through them. Nil for keys that carry on as in List
-    /// (↑, ↓, ⌘C, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
+    /// (↑, ↓, ⌘C, ⌘D, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
     /// (Japanese, Chinese…), every key is its own.
     private func consumeWhileSearching(_ event: NSEvent) -> Bool? {
         let editor = model.searchField?.currentEditor() as? NSTextView
@@ -1046,7 +1134,7 @@ final class NotchController {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if flags.contains(.command) {
             guard let editor, flags.isDisjoint(with: [.option, .control]) else { return nil }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
             case "a": editor.selectAll(nil)
             case "x": editor.cut(nil)
             case "v": editor.pasteAsPlainText(nil)
@@ -1058,10 +1146,10 @@ final class NotchController {
         }
         switch event.keyCode {
         case 53: // Esc
-            model.endSearch()
+            model.closeSearch()
             return true
         case 36, 76: // Return, Enter
-            if !event.isARepeat { model.openSearchResultForKeyboard() }
+            if !event.isARepeat { model.openSearchResultForKeyboard(keepingPanel: flags.isOptionAlone) }
             return true
         case 125, 126: // ↓, ↑
             return flags.isEmpty ? nil : false
@@ -1080,24 +1168,20 @@ final class NotchController {
     }
 
     /// ⌘ pressed or released, or another modifier with it. Held alone in List
-    /// for `ListShortcut.revealDelay`, ⌘ shows the ⌘1–⌘9 badges; anything else
-    /// hides them. The wait keeps them from flashing for ⌘C and ⌘+.
+    /// for `ListShortcut.revealDelay`, ⌘ (or ⌥⌘) shows the ⌘1–⌘9 badges; anything
+    /// else hides them. The wait keeps them from flashing for ⌘C and ⌘+.
     private func updateShortcutHints(_ flags: NSEvent.ModifierFlags) {
         let held = flags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
-        guard held == .command, model.viewMode == .list, model.whatsNew == nil else { return hideShortcutHints() }
+        guard held == .command || held == [.command, .option], model.viewMode == .list, !model.isCovered else { return hideShortcutHints() }
         guard shortcutHintTimer == nil, !model.shortcutHints.shown else { return }
-        let timer = Timer(timeInterval: ListShortcut.revealDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.shortcutHintTimer = nil
-                // Still held, as the keyboard has it now (debug hooks post a ⌘
-                // no keyboard is holding).
-                guard self.debugHooks != nil || NSEvent.modifierFlags.contains(.command) else { return }
-                self.model.showShortcutHints(true)
-            }
+        shortcutHintTimer = .once(after: ListShortcut.revealDelay) { [weak self] in
+            guard let self else { return }
+            self.shortcutHintTimer = nil
+            // Still held, as the keyboard has it now (debug hooks post a ⌘
+            // no keyboard is holding).
+            guard self.debugHooks != nil || NSEvent.modifierFlags.contains(.command) else { return }
+            self.model.showShortcutHints(true)
         }
-        RunLoop.main.add(timer, forMode: .common)
-        shortcutHintTimer = timer
     }
 
     private func hideShortcutHints() {
@@ -1108,12 +1192,11 @@ final class NotchController {
 
     /// A sideways swipe is ← or →. Past the oldest or newest day here it stops.
     private func moveDay(_ day: ScrollPager.DayMove) {
-        if debugHooks != nil { DebugHooks.log("swipe day \(day)") }
+        DebugHooks.log("swipe day \(day)")
         switch day {
         case .newer:
             model.showNewerDay()
         case .older:
-            guard model.state.hasOlderDay else { return }
             model.showOlderDay()
         }
     }
@@ -1166,7 +1249,7 @@ enum NotchLayout {
         static let keyHintHeight: CGFloat = 18
     }
 
-    static func expandedSize(viewMode: ViewMode, topInset: CGFloat, placement: Placement = .notch, showsWaitingLine: Bool) -> CGSize {
+    static func expandedSize(viewMode: ViewMode, topInset: CGFloat, placement: Placement, showsWaitingLine: Bool) -> CGSize {
         switch viewMode {
         case .list:
             return placement == .menuBar ? menuBarListSize : listSize
@@ -1183,8 +1266,9 @@ enum NotchLayout {
     /// only changes the shape drawn in it. Resizing a window as it's seen,
     /// macOS can show it moved a frame before its content is redrawn to match:
     /// the panel jumped sideways (it grows from the middle, to stay under the notch).
+    /// `showsWaitingLine` is for a value being published, which the model doesn't hold yet.
     @MainActor
-    static func panelSize(for mode: NotchModel.Mode, model: NotchModel, showsWaitingLine: Bool? = nil) -> CGSize {
+    static func panelSize(for mode: NotchMode, model: NotchModel, showsWaitingLine: Bool? = nil) -> CGSize {
         guard mode == .expanded else { return size(for: mode, model: model) }
         let waiting = showsWaitingLine ?? model.showsWaitingLine
         let list = size(for: .expanded, model: model, viewMode: .list, showsWaitingLine: waiting)
@@ -1210,14 +1294,12 @@ enum NotchLayout {
     }
 
     @MainActor
-    static func size(for mode: NotchModel.Mode, model: NotchModel) -> CGSize {
+    static func size(for mode: NotchMode, model: NotchModel) -> CGSize {
         size(for: mode, model: model, viewMode: model.viewMode, showsWaitingLine: model.showsWaitingLine)
     }
 
-    /// The size for `mode`, with the view and waiting line given: the controller
-    /// passes the values being published, which the model doesn't hold yet.
     @MainActor
-    static func size(for mode: NotchModel.Mode, model: NotchModel, viewMode: ViewMode, showsWaitingLine: Bool) -> CGSize {
+    static func size(for mode: NotchMode, model: NotchModel, viewMode: ViewMode, showsWaitingLine: Bool) -> CGSize {
         let geometry = model.geometry
         switch mode {
         case .hidden, .pill:
@@ -1233,7 +1315,7 @@ enum NotchLayout {
         }
     }
 
-    static func cornerRadius(for mode: NotchModel.Mode, placement: Placement = .notch) -> CGFloat {
+    static func cornerRadius(for mode: NotchMode, placement: Placement) -> CGFloat {
         if placement == .menuBar {
             return mode == .peek ? 18 : 20
         }

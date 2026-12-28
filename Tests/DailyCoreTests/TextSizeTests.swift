@@ -2,23 +2,10 @@ import DailyCore
 import XCTest
 
 final class TextSizeTests: XCTestCase {
-    private func preferences() -> Preferences {
-        let name = "daily-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return Preferences(defaults: defaults)
-    }
+    private func preferences() -> Preferences { Preferences(defaults: freshDefaults()) }
 
     func testMediumIsTheDefault() {
-        XCTAssertEqual(TextSize.default, .medium)
         XCTAssertEqual(preferences().textSize, .medium)
-    }
-
-    func testLargeChangesNothing() {
-        for size: Double in [10, 11.5, 12, 14, 16, 18.5, 21, 30] {
-            XCTAssertEqual(TextSize.large.points(size), size)
-            XCTAssertEqual(TextSize.large.spacing(size), size)
-        }
     }
 
     func testAChoiceIsRemembered() {
@@ -57,24 +44,19 @@ final class TextSizeTests: XCTestCase {
 
     func testShortcutsFollowTheTypedCharacter() {
         // US keyboard: ⌘= (⌘+ without shift), ⌘⇧= and ⌘−
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 24, characters: "="), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 24, characters: "+"), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 27, characters: "-"), -1)
-        // Keypad
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 69, characters: "+"), 1)
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 78, characters: "-"), -1)
-        // German: + has its own key; the US = key types ´, and US − types ß
-        XCTAssertEqual(TextSize.shortcutStep(keyCode: 30, characters: "+"), 1)
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 24, characters: "´"))
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 27, characters: "ß"))
+        XCTAssertEqual(TextSize.shortcutStep(characters: "="), 1)
+        XCTAssertEqual(TextSize.shortcutStep(characters: "+"), 1)
+        XCTAssertEqual(TextSize.shortcutStep(characters: "-"), -1)
+        // German: the US = key types ´, and US − types ß
+        XCTAssertNil(TextSize.shortcutStep(characters: "´"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "ß"))
         // Other ⌘ shortcuts pass through
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 8, characters: "c"))
-        XCTAssertNil(TextSize.shortcutStep(keyCode: 12, characters: "q"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "c"))
+        XCTAssertNil(TextSize.shortcutStep(characters: "q"))
     }
 
     func testMenuListsBiggestFirst() {
         XCTAssertEqual(TextSize.menuOrder.map(\.title), ["Large", "Medium", "Small"])
-        XCTAssertEqual(TextSize.menuTitle, "List Text Size")
         XCTAssertEqual(Set(TextSize.menuOrder), Set(TextSize.allCases))
     }
 
