@@ -12,7 +12,7 @@ struct ShortcutsLayer: View {
                 switch model.viewMode {
                 case .cards:
                     // One column, all of it in the poster's height
-                    column(groups, rowHeight: 21, spacing: 14)
+                    column(groups, rowHeight: 22, spacing: 14)
                 case .list:
                     HStack(alignment: .top, spacing: 36) {
                         column(Array(groups.prefix(1)), rowHeight: 26, spacing: 18)

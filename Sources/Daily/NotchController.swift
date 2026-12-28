@@ -1041,8 +1041,8 @@ final class NotchController {
             // ⌃ and ⌥ keys do nothing, but for ⌥Space, below
             let isSpace = event.keyCode == 49
             if !modifiers.isDisjoint(with: [.control, .option]), !(isSpace && modifiers.isOptionAlone) { return true }
-            // ?: every shortcut, over the day, and away again
-            if ShortcutList.isQuestionMark(event.characters), model.whatsNew == nil {
+            // ?: every shortcut, over the day (in place of What's New), and away again
+            if ShortcutList.isQuestionMark(event.characters) {
                 guard !event.isARepeat else { return true }
                 if model.showsShortcutsSheet { model.closeShortcutsSheet() } else { model.showShortcutsSheet() }
                 return true
