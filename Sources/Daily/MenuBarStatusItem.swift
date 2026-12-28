@@ -82,7 +82,7 @@ final class MenuBarStatusItem: NSObject {
     var buttonWindow: NSWindow? { statusItem?.button?.window }
 
     /// Whether macOS has put the icon in the menu bar yet. A new status item's
-    /// window starts below the bottom of the screen, and macOS moves it into
+    /// window starts at the bottom of the screen, and macOS moves it into
     /// the menu bar about 0.1 s later (`NSWindow.didMoveNotification`).
     var isPlaced: Bool { anchorRect() != nil }
 
@@ -94,9 +94,13 @@ final class MenuBarStatusItem: NSObject {
               let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         else { return nil }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-        // In the screen's top half, not merely on screen: on its way up from below,
-        // the icon can already overlap the bottom edge.
-        guard rect.intersects(screen.frame), rect.midY > screen.frame.midY else { return nil }
+        // Merely on screen isn't enough: a new icon starts at the bottom left
+        // corner, overlapping the edge, and can pass the menu bar's left end,
+        // which is the Apple menu's.
+        guard rect.intersects(screen.frame),
+              rect.midY > screen.frame.midY,
+              rect.minX > screen.frame.minX
+        else { return nil }
         return (rect, screen)
     }
 
