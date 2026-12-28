@@ -824,6 +824,8 @@ final class NotchModel: ObservableObject {
 
     /// Bookmarks are what List shows.
     var isShowingBookmarks: Bool { isSearching && searchScope == .bookmarks }
+    /// In Bookmarks with none kept, nor any just removed, whose rows stay for Undo.
+    var hasNothingBookmarked: Bool { isShowingBookmarks && bookmarks.all.isEmpty && removedBookmarks.isEmpty }
 
     /// The bookmark button, B, or Bookmarks in the menu: all of them in List,
     /// from Cards too, with the caret in the field to search them.

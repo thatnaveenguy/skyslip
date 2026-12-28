@@ -231,11 +231,14 @@ struct WeekSearchList: View {
         let shown = Array(results.prefix(model.resultLimit).enumerated())
         let groups = groups(of: shown.map(\.element))
         VStack(alignment: .leading, spacing: 0) {
-            if isNarrowed {
-                label(header)
-                    .padding(.bottom, 14)
+            // With no bookmarks at all, `NoBookmarks` says so instead
+            if !model.hasNothingBookmarked {
+                if isNarrowed {
+                    label(header)
+                        .padding(.bottom, 14)
+                }
+                if results.isEmpty { empty(text) }
             }
-            if results.isEmpty { empty(text) }
             ForEach(shown, id: \.element.id) { index, result in
                 if let group = groups[index] {
                     label(group.uppercased())
@@ -306,13 +309,8 @@ struct WeekSearchList: View {
 
     @ViewBuilder private func empty(_ text: TextSize) -> some View {
         let section = model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""
-        VStack(alignment: .leading, spacing: 4) {
-            if isBookmarks, model.bookmarks.all.isEmpty {
-                Text("Nothing bookmarked yet")
-                    .font(Theme.body(text.points(16), .semibold))
-                    .foregroundStyle(Theme.headline)
-                Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here after the week’s news has gone.")
-            } else if isBookmarks {
+        Group {
+            if isBookmarks {
                 Text(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.")
             } else {
                 Text("Nothing from the last week or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.")
@@ -321,5 +319,26 @@ struct WeekSearchList: View {
         .font(Theme.body(text.points(14)))
         .foregroundStyle(Theme.gist)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Bookmarks before anything is kept: how to keep one, in the middle of the
+/// space under the field.
+struct NoBookmarks: View {
+    let textSize: TextSize
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Nothing bookmarked yet")
+                .font(Theme.body(textSize.points(16), .semibold))
+                .foregroundStyle(Theme.headline)
+            Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here after the week’s news has gone.")
+                .font(Theme.body(textSize.points(14)))
+                .foregroundStyle(Theme.gist)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
