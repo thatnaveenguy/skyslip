@@ -14,17 +14,106 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertNil(WeekSearch.results(in: feed, for: "   \n"))
     }
 
-    func testFindsItemsFromEveryDayNewestFirstInPageOrder() throws {
-        let feed = try feed()
-        let results = try XCTUnwrap(WeekSearch.results(in: feed, for: "opus"))
+    func testFindsItemsFromEveryDayWithUniqueIDs() throws {
+        let results = try XCTUnwrap(WeekSearch.results(in: try feed(), for: "opus"))
         XCTAssertGreaterThan(Set(results.map(\.date)).count, 1, "more than one day has Opus in it")
-        // Newest day first, and in page order within a day
-        let dayOrder = results.map { result in feed.days.firstIndex { $0.date == result.date }! }
-        XCTAssertEqual(dayOrder, dayOrder.sorted())
-        for (a, b) in zip(results, results.dropFirst()) where a.date == b.date {
-            XCTAssertLessThan(a.card.id, b.card.id)
-        }
         XCTAssertEqual(Set(results.map(\.id)).count, results.count, "ids are unique across the week")
+    }
+
+    // MARK: The closest first
+
+    private func item(_ title: String, _ gist: String? = nil, handle: String = "someone") -> Feed.Item {
+        Feed.Item(kind: "story", title: title, gist: gist, handle: handle,
+                  url: URL(string: "https://x.com/i/\(abs(title.hashValue))")!, extras: [])
+    }
+
+    /// One item a day, the first the newest.
+    private func week(_ items: [Feed.Item]) -> Feed {
+        Feed(version: 1, days: items.enumerated().map { index, item in
+            Feed.Day(date: "2026-12-\(25 - index)", sections: [Feed.Section(heading: "News", shades: ["#112233"], ink: "#ffffff", items: [item])])
+        })
+    }
+
+    private func titles(_ items: [Feed.Item], _ query: String) -> [String]? {
+        WeekSearch.results(in: week(items), for: query)?.map(\.card.item.title)
+    }
+
+    func testWordsTogetherThenSideBySideThenApart() {
+        let apart = item("An agent that learns every new skill")
+        let nearer = item("The agent has a skill")
+        let run = item("A new coding agent, and its creator")
+        let phrase = item("A coding agent creator")
+        XCTAssertEqual(titles([apart, nearer, phrase], "agent skill"), [nearer, apart].map(\.title))
+        XCTAssertEqual(titles([run, phrase], "coding agent creator"), [phrase, run].map(\.title))
+        XCTAssertEqual(titles([item("creator of an agent for coding"), run, phrase], "coding agent creator"),
+                       [phrase.title, run.title, "creator of an agent for coding"])
+    }
+
+    func testWholeWordsAndPluralsBeforePartsOfWords() {
+        XCTAssertEqual(titles([item("They start now"), item("An artist"), item("New arts"), item("The art")], "art"),
+                       ["New arts", "The art", "An artist", "They start now"])
+    }
+
+    func testHeadlineOrHandleBeforeGistThenNewest() {
+        XCTAssertEqual(titles([item("A", "about codex"), item("Codex one"), item("B", handle: "codex"), item("Codex two")], "codex"),
+                       ["Codex one", "B", "Codex two", "A"])
+    }
+
+    func testSmallWordsCanBeMissingButOthersCant() {
+        XCTAssertEqual(titles([item("Codex Mac app"), item("Codex for Windows"), item("Codex for the Mac")], "codex for mac"),
+                       ["Codex for the Mac", "Codex Mac app"])
+        XCTAssertEqual(titles([item("For you"), item("You")], "for"), ["For you"], "unless they're all there is")
+    }
+
+    func testHyphensAndCurlyApostrophesAreOptional() {
+        XCTAssertEqual(titles([item("An open-source model"), item("It’s open")], "open source"), ["An open-source model"])
+        XCTAssertEqual(titles([item("It’s open")], "it's"), ["It’s open"])
+    }
+
+    func testNoPhraseRunsFromTheHeadlineIntoTheGist() throws {
+        let split = item("A new agent", "skill of the day"), whole = item("One agent skill")
+        XCTAssertEqual(titles([split, whole], "agent skill"), [whole, split].map(\.title))
+    }
+
+    // MARK: What's tinted
+
+    private func tinted(_ item: Feed.Item, _ query: String) throws -> [String] {
+        let result = try XCTUnwrap(WeekSearch.results(in: week([item]), for: query)?.first)
+        let scalars = Array(item.title.unicodeScalars)
+        return try XCTUnwrap(result.highlight).ranges(in: item.title).map { range in
+            String(String.UnicodeScalarView(scalars[range]))
+        }
+    }
+
+    func testTintsThePhraseOrElseTheWords() throws {
+        XCTAssertEqual(try tinted(item("An agent for agent skills"), "agent skill"), ["agent skills"])
+        XCTAssertEqual(try tinted(item("Skills for an Agent"), "agent skill"), ["Skills", "Agent"])
+        XCTAssertEqual(try tinted(item("Art to start with"), "art"), ["Art"], "inside a word only with nothing better")
+        XCTAssertEqual(try tinted(item("Restarts"), "art"), ["art"])
+        XCTAssertEqual(try tinted(item("🎉 Le café `ouvert`"), "cafe ouvert"), ["café `ouvert"])
+    }
+
+    // MARK: With bookmarks
+
+    func testOlderBookmarksAreRankedWithTheWeekAndTheWeeksOwnShowOnce() throws {
+        let feed = week([item("An agent that learns a skill"), item("Another story")])
+        let old = item("Agent skill")
+        let section = Feed.Section(heading: "News", shades: ["#112233"], ink: "#ffffff", items: [old])
+        let bookmarks = Bookmarks([
+            Bookmark(feed.days[0].cards[0], date: feed.days[0].date, added: Date()),
+            Bookmark(Card(id: 3, section: section, item: old, indexInSection: 0, dayCount: 9), date: "2026-11-24", added: Date()),
+        ]).all
+        let everything = WeekSearch.Index(feed: feed, bookmarks: bookmarks)
+        let found = try XCTUnwrap(everything.results(for: "agent skill"))
+        XCTAssertEqual(found.map(\.date), ["2026-11-24", "2026-12-25"])
+        XCTAssertEqual(found.map(\.isOlder), [true, false])
+        XCTAssertNil(everything.results(for: ""))
+        XCTAssertEqual(everything.results(for: "", section: "News")?.count, 2, "a section alone is the week's")
+
+        let kept = WeekSearch.Index(feed: feed, bookmarks: bookmarks, scope: .bookmarks)
+        XCTAssertEqual(kept.results(for: "")?.map(\.date), ["2026-12-25", "2026-11-24"])
+        XCTAssertEqual(kept.results(for: "story"), [])
+        XCTAssertEqual(WeekSearch.sections(of: bookmarks, in: feed).map(\.count), [2])
     }
 
     func testMatchesHeadlineGistAndHandleIgnoringCaseAndAccents() throws {
