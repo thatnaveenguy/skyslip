@@ -216,6 +216,7 @@ enum Snapshot {
             ("10a-update-button-cards", .cards, 0, ready, false, nil, .notch),
             ("10b-update-button-list", .list, 0, ready, false, nil, .notch),
             ("10c-update-button-older-day", .cards, min(2, oldest), ready, false, nil, .notch),
+            ("10c2-update-button-oldest-day", .cards, oldest, ready, false, nil, .notch),
             ("10d-update-cards", .cards, 0, ready, true, nil, .notch),
             ("10e-update-list", .list, 0, ready, true, nil, .notch),
             ("10f-update-menubar", .cards, 0, ready, true, nil, .menuBar),

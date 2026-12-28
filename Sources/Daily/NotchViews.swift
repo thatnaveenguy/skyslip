@@ -419,13 +419,13 @@ struct DayNav: View {
                     link("‹ \(DayFormat.link(feed.days[older].date, asOf: feed.latest.date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
                 }
                 Spacer()
-                HStack(spacing: 14) {
-                    if !model.isShowingBookmarks { newerLinks }
-                    if let updates = model.updates {
-                        // On an older day the links to newer ones need the room.
-                        UpdateButton(model: model, updates: updates, isCompact: !model.isShowingBookmarks && feed.newer(than: model.dayIndex) != nil)
+                if let updates = model.updates {
+                    DayNavEnd(model: model, updates: updates, isOlderDay: !model.isShowingBookmarks && feed.newer(than: model.dayIndex) != nil) { newerLinks }
+                } else {
+                    HStack(spacing: 14) {
+                        if !model.isShowingBookmarks { newerLinks }
+                        BookmarksButton(model: model)
                     }
-                    BookmarksButton(model: model)
                 }
             }
             if model.isShowingBookmarks {
@@ -502,6 +502,28 @@ struct DayNav: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The right end of the day's top row while the app can update: the links to
+/// newer days, "Update" and the bookmarks. Its own view, since only this much
+/// has to be drawn again when a version comes on offer.
+private struct DayNavEnd<Links: View>: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var updates: Updates
+    /// There are links to newer days, and they need the room: "Update" is its
+    /// icon alone.
+    let isOlderDay: Bool
+    @ViewBuilder let links: Links
+
+    var body: some View {
+        // With the icon too, "16 Dec ›" and "Today" would run into the switch
+        // at the usual spacing.
+        HStack(spacing: isOlderDay && updates.showsButton ? 8 : 14) {
+            if !model.isShowingBookmarks { links }
+            UpdateButton(model: model, updates: updates, isCompact: isOlderDay)
+            BookmarksButton(model: model)
+        }
     }
 }
 

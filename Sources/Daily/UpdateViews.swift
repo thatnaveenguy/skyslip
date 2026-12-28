@@ -28,7 +28,7 @@ struct UpdateButton: View {
             .fixedSize()
             .onHover { isHovered = $0 }
             // The bookmark's own circle has room around its icon already
-            .padding(.trailing, -6)
+            .padding(.trailing, isCompact ? -4 : -6)
             .help("\(Product.name) \(offer.version) is ready")
             .accessibilityLabel("Update to \(offer.version)")
         }
