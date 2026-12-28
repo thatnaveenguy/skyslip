@@ -120,6 +120,9 @@ final class NotchController {
     /// change until it has faded in at its new place (`fadeOutForPlacement`).
     /// Meanwhile `apply` leaves the panel's alpha to the fade.
     private var placementFading = false
+    /// While the pill shows where the app went, just after a move to the notch
+    /// (`showArrival`). Nil the rest of the time.
+    private var arrivalTimer: Timer?
     /// One of the app's menus is open. Its pointer-move monitors are taken
     /// down meanwhile: while a global mouse-moved monitor is installed, macOS
     /// starves the background mouse-moved events copied to a non-front app's
@@ -202,7 +205,10 @@ final class NotchController {
             .removeDuplicates()
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] placement in self?.applyPlacement(placement) }
+            .sink { [weak self] placement in
+                self?.applyPlacement(placement)
+                if placement == .notch { self?.showArrival() }
+            }
             .store(in: &cancellables)
         // Open, the panel fits List and Cards both (`NotchLayout.panelSize`), and
         // is a little taller while the "Showing …" line is up. Switching between
@@ -321,6 +327,8 @@ final class NotchController {
     }
 
     private func applyPlacement(_ placement: Placement) {
+        arrivalTimer?.invalidate()
+        arrivalTimer = nil
         stopWaitingForIcon()
         gaveUpOnIcon = false
         statusItem.setVisible(placement == .menuBar)
@@ -334,10 +342,31 @@ final class NotchController {
     /// Whether the panel shows something people are looking at: the peek or the day.
     private var panelIsOpen: Bool { model.mode == .peek || model.mode == .expanded }
 
+    /// Moved to the notch, the app shows where it went: the pill grows out of
+    /// the notch, and goes back as it does after a hover, once it's been seen
+    /// and the pointer is off it.
+    private func showArrival() {
+        // The panel was see-through until now. An animation started before macOS
+        // shows it would be cut short by the rebuild on becoming visible.
+        arrivalTimer = .once(after: 0.25) { [weak self] in
+            guard let self else { return }
+            self.arrivalTimer = nil
+            guard self.model.mode == .hidden, self.panel.isOnActiveSpace else { return }
+            self.arrivalTimer = .once(after: 1.2) { [weak self] in
+                guard let self else { return }
+                self.arrivalTimer = nil
+                self.mouseMoved()
+            }
+            self.model.hoverNotch()
+        }
+    }
+
     /// Moving between the notch and the menu bar with the panel open, the
-    /// panel fades out where it is, in the look it has there, and fades in at
-    /// its new place, as menu bar popovers appear. Without it, the views
-    /// restyled in place and then jumped. Closed, the change is immediate.
+    /// panel fades out where it is, in the look it has there. Under the menu bar
+    /// icon it fades in again, as menu bar popovers appear. Going to the notch,
+    /// the day closes, and the pill shows where it went (`showArrival`). Without
+    /// the fade, the views restyled in place and then jumped. Closed, the change
+    /// is immediate.
     private func fadeOutForPlacement(then change: @escaping @MainActor () -> Void) {
         guard panelIsOpen, panel.alphaValue > 0 || placementFading else { return change() }
         placementFading = true
@@ -352,12 +381,15 @@ final class NotchController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let before = self.model.placement
+                if before == .menuBar, self.model.requestedPlacement == .notch, self.panelIsOpen { self.model.collapse() }
                 // Always made, even if the panel closed meanwhile.
                 change()
+                // Moved: `applyPlacement` shows the panel, once it's in its new place.
+                guard self.model.placement == before else { return }
                 if generation != self.placementFadeGeneration {
                     // Closed meanwhile (`endPlacementFade`): this fade ran to 0 over what `apply` set.
                     if !self.placementFading { self.panel.alphaValue = self.restingAlpha }
-                } else if self.model.placement == before {
+                } else {
                     // Asked back to where it was before the fade ended: nothing moves, so fade in here.
                     self.fadeInAfterPlacement()
                 }
@@ -914,7 +946,7 @@ final class NotchController {
                 self.model.hoverNotch()
             }
         case .pill:
-            guard model.placement == .notch else { return }
+            guard model.placement == .notch, arrivalTimer == nil else { return }
             if !frame(for: .pill).insetBy(dx: -8, dy: -8).contains(point) {
                 if model.state.phase == .hoveredPill { hoverDwell.pointerLeft(at: ProcessInfo.processInfo.systemUptime) }
                 model.leavePill()

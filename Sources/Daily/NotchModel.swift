@@ -356,7 +356,7 @@ final class NotchModel: ObservableObject {
     /// as in snapshots and tests, the change is immediate.
     var hideBeforePlacementChange: ((@escaping @MainActor () -> Void) -> Void)?
     /// The placement asked for while the panel hides, before it's applied.
-    private var requestedPlacement: Placement?
+    private(set) var requestedPlacement: Placement?
 
     /// Saves and applies an explicit user placement choice.
     func setPlacement(_ next: Placement) {
