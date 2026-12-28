@@ -605,11 +605,11 @@ struct DailyList: View {
             }
         }
             .coordinateSpace(name: ListItemFramesKey.space)
-            .onPreferenceChange(ListItemFramesKey.self) { frames in
-                MainActor.assumeIsolated { model.listItemFrames = frames }
+            .backgroundPreferenceValue(ListItemFramesKey.self) { frames in
+                ValueReporter(value: frames) { model.listItemFrames = $0 }.frame(width: 0, height: 0)
             }
-            .onPreferenceChange(ListLabelTopsKey.self) { tops in
-                MainActor.assumeIsolated { model.listLabelTops = tops }
+            .backgroundPreferenceValue(ListLabelTopsKey.self) { tops in
+                ValueReporter(value: tops) { model.listLabelTops = $0 }.frame(width: 0, height: 0)
             }
     }
 
@@ -1304,6 +1304,26 @@ struct Runs {
         default: .regular
         }
     }
+}
+
+/// Hands on every value it's given. Nothing to see. `onPreferenceChange` can
+/// miss the last of two changes in a frame, and now that a search key takes less
+/// than one, that left the model with the frames of rows no longer there.
+private struct ValueReporter<Value: Equatable>: NSViewRepresentable {
+    let value: Value
+    let report: (Value) -> Void
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard value != context.coordinator.last else { return }
+        context.coordinator.last = value
+        report(value)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator { var last: Value? }
 }
 
 /// Where each List item is, by its title, in the List's own coordinates
