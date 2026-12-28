@@ -87,6 +87,7 @@ final class NotchController {
     /// Set for a few seconds after an ⌥-open (`keepKeysWhileOpening`).
     private var browserObserver: NSObjectProtocol?
     private var browserObserverTimer: Timer?
+    private var keyLossObserver: NSObjectProtocol?
     private var mouseMoveMonitors: [Any] = []
     private var cancellables: Set<AnyCancellable> = []
     private var scrollPager = ScrollPager()
@@ -780,13 +781,17 @@ final class NotchController {
             guard app?.bundleURL?.standardizedFileURL == browser else { return }
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.stopKeepingKeys()
-                // A click in the browser has closed the panel by now.
-                guard self.model.mode == .expanded else { return }
-                self.panel.makeKey()
-                // ⌘ may still be held for the next ⌥⌘1–⌥⌘9: its badges went with the keys.
-                self.updateShortcutHints(NSEvent.modifierFlags)
-                if self.debugHooks != nil { DebugHooks.log("browser came forward; panel takes the keys back, key=\(self.panel.isKeyWindow)") }
+                // Usually the panel is still key here and loses the keys a moment
+                // later, and `makeKey()` on a key window does nothing: wait for that.
+                if self.debugHooks != nil { DebugHooks.log("browser came forward, key=\(self.panel.isKeyWindow)") }
+                guard self.panel.isKeyWindow else { return self.takeKeysBack() }
+                guard self.keyLossObserver == nil else { return }
+                self.keyLossObserver = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: self.panel, queue: .main
+                ) { [weak self] _ in
+                    // The next turn, once AppKit is done giving the keys up.
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.takeKeysBack() } }
+                }
             }
         }
         let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
@@ -796,7 +801,21 @@ final class NotchController {
         browserObserverTimer = timer
     }
 
+    private func takeKeysBack() {
+        // Already taken back, too late, or the panel closed meanwhile.
+        guard browserObserver != nil else { return }
+        stopKeepingKeys()
+        // A click in the browser has closed the panel by now.
+        guard model.mode == .expanded else { return }
+        panel.makeKey()
+        // ⌘ may still be held for the next ⌥⌘1–⌥⌘9: its badges went with the keys.
+        updateShortcutHints(NSEvent.modifierFlags)
+        if debugHooks != nil { DebugHooks.log("panel takes the keys back, key=\(panel.isKeyWindow)") }
+    }
+
     private func stopKeepingKeys() {
+        if let keyLossObserver { NotificationCenter.default.removeObserver(keyLossObserver) }
+        keyLossObserver = nil
         browserObserverTimer?.invalidate()
         browserObserverTimer = nil
         if let browserObserver { NSWorkspace.shared.notificationCenter.removeObserver(browserObserver) }
