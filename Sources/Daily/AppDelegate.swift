@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = NotchController(model: model)
 
         // A background app people forget they installed is the point: start it at
-        // login from the first launch once installed. "Open at login" in the
+        // login from the first launch once installed. "Open at Login" in the
         // notch's menu turns it off. Dev builds run from build/ are left alone.
         if LoginItem.isInstalled, preferences.isFirstLaunch() { LoginItem.setEnabled(true) }
         model.refreshOpensAtLogin()
