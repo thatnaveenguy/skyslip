@@ -4698,6 +4698,125 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-28",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt laid out how to make month-end close safe for AI agents by keeping all accounting maths in deterministic code.",
+              "hook": "The LLM only turns messy PDFs and bank files into strict JSON; tested code does the sums, agents never post to the ERP, and it runs in shadow mode first.",
+              "body": "Seven rules: deterministic maths engines, canonical staging schemas with daily drift checks, effective-dated contract and side-letter tables, staged journal drafts with zero direct ERP posting rights and a controller approval queue, multi-close shadow mode, immutable run IDs with line-item lineage for SOX audits, and replay evals built from 100 messy historical reconciliations. Framed around a Fortune 500 VP of Finance whose team refused to let agents touch close. 225 likes, 57 replies, 491 bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2137098911944970468"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Greg Isenberg shared the single pipeline he reuses to build AI agent factories for content, software, ads, ideas, research, sales and support.",
+              "hook": "One input goes through three agents, a judge scores the output 1–5, anything 3 or under goes back, a person approves the 4s and 5s, and each fix becomes a rule.",
+              "body": "Ten slides. Examples: content (one recording in, a week of posts out), software (spec in, builder, tester and breaker agents, working app out), ads (customer reviews in), ideas (1-star reviews in, scored startup ideas out). 1.6k likes, 221 replies, 2.9k bookmarks.",
+              "links": [
+                {
+                  "label": "Greg Isenberg's post",
+                  "url": "https://x.com/gregisenberg/status/2137196360676069418"
+                }
+              ]
+            },
+            {
+              "headline": "Nicolas Bustamante argued that the bitter lesson of agent engineering is to keep the scaffolding insanely simple.",
+              "hook": "Memories are just markdown files and agent swarms coordinate through JSON files, so a filesystem and a few primitives usually beat heavy RAG or orchestration.",
+              "body": "He warns against spending months on scaffolding that the next model release makes irrelevant. 691 likes, 93 replies, 294 bookmarks.",
+              "links": [
+                {
+                  "label": "Nicolas Bustamante's post",
+                  "url": "https://x.com/nicbstme/status/2137288082005328206"
+                }
+              ]
+            },
+            {
+              "headline": "Deedy Das ran a swarm of agents over decades of public satellite imagery for more than 24 hours.",
+              "hook": "It surfaced barely documented change, from mining villages in Africa and war damage in Kharkiv and Gaza to the stop-start build of Amravati.",
+              "body": "Three-minute demo video; no code or method write-up shared. He says the work ran on Opus 5.6 and used under 5% of credits on a $100/month plan (self-reported). 978 likes, 131 replies, 439 bookmarks.",
+              "links": [
+                {
+                  "label": "Deedy Das's post",
+                  "url": "https://x.com/deedydas/status/2137077449053676030"
+                }
+              ]
+            },
+            {
+              "headline": "Chris Tate highlighted the `--observe` flag in agent-browser, Vercel Labs' browser automation CLI for agents.",
+              "hook": "One call returns the action, the network result and a diff of what changed on the page, which he says cuts tokens 5–50x and tool calls 3x.",
+              "body": "Shipped in agent-browser v0.45.1 (15 December): opt in with --observe, AGENT_BROWSER_OBSERVE, config, or the observe argument on 30 page-changing MCP tools; it also surfaces failed HTTP responses and uncaught page errors. Savings figures are the author's. 276 likes, 16 replies, 165 bookmarks.",
+              "links": [
+                {
+                  "label": "Chris Tate's post",
+                  "url": "https://x.com/ctatedev/status/2137324577047117987"
+                },
+                {
+                  "label": "Release notes",
+                  "url": "https://github.com/vercel-labs/agent-browser/releases"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "Morris Dweck released Minico M2.1, a 1.7B open-weights reasoning model that tracks its own thinking budget.",
+              "hook": "It matches LFM3-1.7B with 42% fewer tokens in the author's tests, and the 1.1 GB GGUF runs at about 98 tokens/s on a fanless MacBook Air (self-reported).",
+              "body": "Fine-tune of Liquid AI's LFM3-1.7B with two LoRA adapters (LFM Open License v1.0); writes 'Token check' lines every 2,000 thinking tokens and has low/medium/high effort settings. Also ships MLX and a browser ONNX build. The author notes it gets facts wrong and chat/tool use weren't re-tested. Small account (about 440 followers). 630 likes, 23 replies, 617 bookmarks.",
+              "links": [
+                {
+                  "label": "Morris Dweck's post",
+                  "url": "https://x.com/morriszdweck/status/2137220353466503575"
+                },
+                {
+                  "label": "Hugging Face",
+                  "url": "https://huggingface.co/Mincofficial/Minico-M2.1-1.7B"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Addy Osmani",
+              "name": "Shift left",
+              "likes": 2458,
+              "prompt": "Fix this and shift left. What could have caught this before I did? Add that, and show me that it fails without your fix.",
+              "setup": "Use whenever you catch an agent mistake in review, so it adds a test, type or lint rule instead of just patching the bug.",
+              "why": "Turns one caught bug into a check that fails the build next time; a CLAUDE.md line is only a request, and a check only counts once you have seen it fail.",
+              "credit": "Builds on Poteto's shift-left idea.",
+              "links": [
+                {
+                  "label": "Addy Osmani's post",
+                  "url": "https://x.com/addyosmani/status/2137071457217786299"
+                },
+                {
+                  "label": "Poteto's post",
+                  "url": "https://x.com/poteto/status/2134680206749352047"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
