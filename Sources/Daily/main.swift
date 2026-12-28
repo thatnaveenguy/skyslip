@@ -2,10 +2,6 @@ import AppKit
 import DailyCore
 
 // The Daily AI news in the notch. The app's name is in Support/Info.plist.
-//
-//   Daily                       run the app (no Dock icon; lives in the notch)
-//   Daily --reset               forget what was read, so today pops again
-//   Daily --snapshot <dir>      render every state to PNGs and exit (for checks and PRs)
 
 MainActor.assumeIsolated {
     let arguments = CommandLine.arguments

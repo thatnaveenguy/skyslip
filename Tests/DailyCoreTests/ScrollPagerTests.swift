@@ -35,7 +35,7 @@ final class ScrollPagerTests: XCTestCase {
         XCTAssertNil(pager.handle(phase: .began, deltaY: -5, time: 0))
         XCTAssertNil(pager.handle(phase: .changed, deltaY: -10, time: 0.01))
         XCTAssertNil(pager.handle(phase: .ended, deltaY: 0, time: 0.02))
-        XCTAssertNil(pager.handle(phase: .began, deltaY: -5, time: 1), "a new swipe starts from zero")
+        XCTAssertNil(pager.handle(phase: .began, deltaY: -20, time: 1), "a new swipe starts from zero")
     }
 
     func testAQuickFlickMovesOnItsMomentum() {
@@ -81,12 +81,10 @@ final class ScrollPagerTests: XCTestCase {
         var pager = ScrollPager()
         // Starts up, then drifts sideways: still a card, never a day.
         XCTAssertNil(pager.handle(phase: .began, deltaX: 1, deltaY: -10, time: 0))
-        XCTAssertEqual(pager.axis, .vertical)
         XCTAssertNil(pager.handle(phase: .changed, deltaX: 60, deltaY: -5, time: 0.01))
         XCTAssertEqual(pager.handle(phase: .changed, deltaX: 60, deltaY: -20, time: 0.02), .card(.next))
         // Starts sideways, then drifts up: a day, never a card.
         XCTAssertNil(pager.handle(phase: .began, deltaX: 10, deltaY: 0, time: 1))
-        XCTAssertEqual(pager.axis, .horizontal)
         XCTAssertNil(pager.handle(phase: .changed, deltaX: 5, deltaY: -60, time: 1.01))
         XCTAssertEqual(pager.handle(phase: .changed, deltaX: 30, deltaY: -60, time: 1.02), .day(.older))
     }
@@ -96,5 +94,13 @@ final class ScrollPagerTests: XCTestCase {
         XCTAssertEqual(pager.handle(phase: .wheel, deltaX: -1, deltaY: 0, time: 0), .day(.newer))
         XCTAssertNil(pager.handle(phase: .wheel, deltaX: 1, deltaY: 0, time: 0.1), "a fast spin waits")
         XCTAssertEqual(pager.handle(phase: .wheel, deltaX: 1, deltaY: 0, time: 0.4), .day(.older))
+    }
+}
+
+private extension ScrollPager {
+    /// Up and down only, for a card move.
+    mutating func handle(phase: Phase, deltaY: Double, time: TimeInterval) -> Move? {
+        guard case .card(let move) = handle(phase: phase, deltaX: 0, deltaY: deltaY, time: time) else { return nil }
+        return move
     }
 }

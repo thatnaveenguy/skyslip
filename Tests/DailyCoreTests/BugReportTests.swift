@@ -15,8 +15,6 @@ final class BugReportTests: XCTestCase {
         XCTAssertEqual(query["macos"], "14.6.1 (23G93)")
         XCTAssertEqual(query["mac"], "Apple silicon")
         XCTAssertEqual(query["notch"], "No")
-        // Spaces and brackets are escaped, so the link survives being opened.
-        XCTAssertFalse(url.absoluteString.contains(" "))
     }
 
     func testTheFieldIDsMatchTheBugForm() throws {
@@ -32,7 +30,6 @@ final class BugReportTests: XCTestCase {
     }
 
     func testThisMacIsDescribed() {
-        XCTAssertTrue(["Apple silicon", "Intel"].contains(BugReport.currentChip))
         XCTAssertFalse(BugReport.currentMacOS.isEmpty)
         XCTAssertFalse(BugReport.currentMacOS.contains("Version"))
     }

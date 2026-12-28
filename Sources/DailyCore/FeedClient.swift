@@ -12,10 +12,8 @@ private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked S
     private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
     private var body = Data()
     private var response: URLResponse?
-    /// Why we cancelled the task ourselves, if we did.
-    private var stopped: Stop?
-
-    private enum Stop { case insecureRedirect, tooLarge, bodyNotNeeded }
+    /// How it ends when we cancel the task ourselves.
+    private var early: Swift.Result<(Data, URLResponse), Error>?
 
     private init(maxBytes: Int) {
         self.maxBytes = maxBytes
@@ -40,16 +38,9 @@ private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked S
         _ session: URLSession,
         task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        guard let target = request.url, target.isSafeHTTPS else {
-            stopped = .insecureRedirect
-            completionHandler(nil)
-            task.cancel()
-            return
-        }
-        completionHandler(request)
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        request.url?.isSafeHTTPS == true ? request : nil
     }
 
     func urlSession(
@@ -60,26 +51,25 @@ private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked S
     ) {
         self.response = response
         let status = (response as? HTTPURLResponse)?.statusCode
-        if stopped == nil, status == 200, response.url?.isSafeHTTPS == true {
+        if status == 200, response.url?.isSafeHTTPS == true {
             if response.expectedContentLength > Int64(maxBytes) {
-                stopped = .tooLarge
+                early = .failure(FeedClient.FetchError.responseTooLarge)
             } else if response.expectedContentLength > 0 {
                 body.reserveCapacity(Int(response.expectedContentLength))
             }
-        } else if stopped == nil, status != 304 {
-            // An error page or a sign-in page. A 304 has no body, so it's left
-            // to finish, which keeps the connection for the next check.
-            stopped = .bodyNotNeeded
+        } else if status != 304 {
+            // An error page. A 304 has no body, so it's left to finish, which
+            // keeps the connection for the next check.
+            early = .success((Data(), response))
         }
-        completionHandler(stopped == nil ? .allow : .cancel)
+        completionHandler(early == nil ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard stopped == nil else { return }
+        guard early == nil else { return }
         // Counted after decompression, so a small gzip can't grow past it either.
         guard body.count + data.count <= maxBytes else {
-            stopped = .tooLarge
-            body = Data()
+            early = .failure(FeedClient.FetchError.responseTooLarge)
             dataTask.cancel()
             return
         }
@@ -87,15 +77,13 @@ private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let result: Swift.Result<(Data, URLResponse), Error>
-        switch (stopped, response) {
-        case (.insecureRedirect, _): result = .failure(FeedClient.FetchError.insecureURL)
-        case (.tooLarge, _): result = .failure(FeedClient.FetchError.responseTooLarge)
-        case (.bodyNotNeeded, let response?): result = .success((Data(), response))
-        case (nil, let response?) where error == nil: result = .success((body, response))
-        default: result = .failure(error ?? URLError(.badServerResponse))
+        if let early {
+            continuation?.resume(with: early)
+        } else if let response, error == nil {
+            continuation?.resume(returning: (body, response))
+        } else {
+            continuation?.resume(throwing: error ?? URLError(.badServerResponse))
         }
-        continuation?.resume(with: result)
         continuation = nil
     }
 }
@@ -104,7 +92,7 @@ private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked S
 /// `304 Not Modified`, and keeps the last good copy on disk so the notch still
 /// works offline or when the network is slow to come back after wake.
 public final class FeedClient: @unchecked Sendable {
-    /// Upper bound on `latest.json` (normally ~15 KB), guarding against
+    /// Upper bound on `latest.json` (normally ~40 KB), guarding against
     /// unbounded memory/disk usage from a misbehaving server.
     public static let maxResponseBytes = 2 * 1024 * 1024
 
@@ -153,22 +141,14 @@ public final class FeedClient: @unchecked Sendable {
 
     /// The copy from the last successful fetch, if any.
     public func cached() -> Feed? {
-        guard Self.fileSize(at: cacheFile).map({ $0 <= Self.maxResponseBytes }) ?? false,
-              let data = try? Data(contentsOf: cacheFile),
-              data.count <= Self.maxResponseBytes
-        else { return nil }
+        guard let data = try? Data(contentsOf: cacheFile) else { return nil }
         return try? Feed.decode(data)
     }
 
     public func fetch() async throws -> Result {
         #if DEBUG
         if url.isFileURL {
-            if let size = Self.fileSize(at: url), size > Self.maxResponseBytes {
-                throw FetchError.responseTooLarge
-            }
-            let data = try Data(contentsOf: url)
-            guard data.count <= Self.maxResponseBytes else { throw FetchError.responseTooLarge }
-            return Result(feed: try Feed.decode(data), changed: true)
+            return Result(feed: try Feed.decode(Data(contentsOf: url)), changed: true)
         }
         #endif
 
@@ -180,6 +160,7 @@ public final class FeedClient: @unchecked Sendable {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
+        // A refused redirect comes back as its own 3xx, and fails the status check below.
         let (data, response) = try await FeedDownload.run(request, in: session, maxBytes: Self.maxResponseBytes)
         guard let finalURL = response.url, finalURL.isSafeHTTPS else {
             throw FetchError.insecureURL
@@ -201,9 +182,5 @@ public final class FeedClient: @unchecked Sendable {
             preferences.etag = nil
         }
         return Result(feed: feed, changed: true)
-    }
-
-    private static func fileSize(at url: URL) -> Int? {
-        try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
     }
 }
