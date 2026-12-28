@@ -23,10 +23,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model = NotchModel(preferences: preferences, client: client, bookmarkStore: BookmarkStore(directory: cache))
         model.startWhatsNewFromThisVersion(isInstalled: LoginItem.isInstalled)
         model.didRefresh = { [weak self] in self?.scheduleNextCheck() }
-        updates = Updates(isPanelBusy: { [weak model] in
-            guard let model else { return false }
-            return model.mode == .expanded || model.mode == .peek
-        })
+        updates = Updates(
+            preferences: preferences,
+            today: { [weak model] in model?.today ?? "" },
+            isPanelBusy: { [weak model] in
+                guard let model else { return false }
+                return model.mode == .expanded || model.mode == .peek
+            }
+        )
+        updates.showOffer = { [weak model] in model?.showUpdateSheet() ?? false }
+        updates.closeOffer = { [weak model] in model?.closeUpdateSheet() }
+        updates.collapsePanel = { [weak model] in model?.collapse() }
         model.updates = updates
         controller = NotchController(model: model)
 

@@ -133,7 +133,7 @@ struct NotchMenu: View {
         let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
         let hasNotes = model.whatsNewSheet != nil
         if let updates {
-            UpdatesMenuItem(model: model, updates: updates)
+            UpdatesMenuItems(model: model, updates: updates)
         }
         if hasNotes {
             Button("What’s New in \(Product.name)") { model.showWhatsNew() }
@@ -181,14 +181,15 @@ struct TextSizePicker: View {
     }
 }
 
-/// "Check for Updates", or "Update to X" once a scheduled check has found
-/// a version it's waiting to show.
-struct UpdatesMenuItem: View {
+/// "Check for Updates", or "Update to X" once a check has found a version, and
+/// "Automatic Updates", ticked while they install by themselves.
+struct UpdatesMenuItems: View {
     let model: NotchModel
     @ObservedObject var updates: Updates
 
     var body: some View {
         Button(updates.waiting.map { "Update to \($0)" } ?? "Check for Updates") { model.checkForUpdates() }
+        Toggle(Updates.automaticTitle, isOn: Binding(get: { updates.isAutomatic }, set: { updates.setAutomatic($0) }))
     }
 }
 
@@ -338,9 +339,14 @@ struct ExpandedView: View {
                     ShortcutsLayer(model: model)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
+                if model.showsUpdateSheet, let updates = model.updates {
+                    UpdateLayer(model: model, updates: updates)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                }
             }
             .animation(.easeOut(duration: 0.2), value: model.whatsNew)
             .animation(.easeOut(duration: 0.2), value: model.showsShortcutsSheet)
+            .animation(.easeOut(duration: 0.2), value: model.showsUpdateSheet)
         }
         .id(day.date)
         .transition(.opacity)
@@ -414,6 +420,10 @@ struct DayNav: View {
                 Spacer()
                 HStack(spacing: 14) {
                     if !model.isShowingBookmarks { newerLinks }
+                    if let updates = model.updates {
+                        // On an older day the links to newer ones need the room.
+                        UpdateButton(model: model, updates: updates, isCompact: !model.isShowingBookmarks && feed.newer(than: model.dayIndex) != nil)
+                    }
                     BookmarksButton(model: model)
                 }
             }
@@ -2459,19 +2469,28 @@ struct SheetHeader: View {
                 .kerning(0.8)
                 .foregroundStyle(titleColour)
             Spacer()
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(closeColour)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
+            SheetCloseButton(colour: closeColour, action: close)
+                .padding(.vertical, -9)
         }
         .frame(height: 12)
+    }
+}
+
+struct SheetCloseButton: View {
+    let colour: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(colour)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, -8)
+        .help("Close (Esc)")
+        .accessibilityLabel("Close")
     }
 }

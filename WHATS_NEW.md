@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
+
 ## 1.0.11
 
 - **Bookmarks.** Keep a post with its bookmark icon or ⌘D, and press B to find it again, long after its week. <!-- icon: bookmark -->

@@ -34,6 +34,8 @@ public final class Preferences: @unchecked Sendable {
         #endif
         static let launchedBefore = "launchedBefore"
         static let lastSeenWhatsNew = "lastSeenWhatsNew"
+        static let skippedUpdate = "skippedUpdate"
+        static let updateLater = "updateLater"
     }
 
     /// Cards until someone picks List: one story at a time, in its colour, stands
@@ -91,6 +93,22 @@ public final class Preferences: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Key.lastSeenWhatsNew) }
     }
 
+    /// The version someone chose to skip. It isn't offered again unless they
+    /// check for updates themselves.
+    public var skippedUpdate: String? {
+        get { defaults.string(forKey: Key.skippedUpdate) }
+        set { defaults.set(newValue, forKey: Key.skippedUpdate) }
+    }
+
+    /// The last "Later", stored as the version and the day.
+    public var updateLater: UpdateLater? {
+        get {
+            guard let saved = defaults.stringArray(forKey: Key.updateLater), saved.count == 2 else { return nil }
+            return UpdateLater(version: saved[0], day: saved[1])
+        }
+        set { defaults.set(newValue.map { [$0.version, $0.day] }, forKey: Key.updateLater) }
+    }
+
     /// Where to read the feed from. In debug builds, override with
     /// `defaults write ~/Library/Containers/com.nobodyme.daily/Data/Library/Preferences/com.nobodyme.daily.plist feedURL <url>`
     /// (a `file://` URL inside the container works too), or the `DAILY_FEED_URL`
@@ -112,6 +130,10 @@ public final class Preferences: @unchecked Sendable {
         defaults.removeObject(forKey: Key.lastSeenDate)
         defaults.removeObject(forKey: Key.lastPeekedDate)
     }
+
+    /// Whether an installed copy has run on this Mac before. Read it before
+    /// `isFirstLaunch()`, which records this launch.
+    public var hasLaunchedBefore: Bool { defaults.bool(forKey: Key.launchedBefore) }
 
     /// True once, on the very first launch.
     public func isFirstLaunch() -> Bool {

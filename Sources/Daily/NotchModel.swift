@@ -268,9 +268,17 @@ final class NotchModel: ObservableObject {
             coverChanged()
         }
     }
-    /// A sheet (What's new or Keyboard Shortcuts) covers the day: its keys and
+    /// The Update button's sheet, open over the day. Closes with the panel, as
+    /// What's new does.
+    @Published private(set) var showsUpdateSheet = false {
+        didSet {
+            guard oldValue != showsUpdateSheet else { return }
+            coverChanged()
+        }
+    }
+    /// A sheet (What's new, Keyboard Shortcuts or an update) covers the day: its keys and
     /// swipes wait, and no row under it is hovered.
-    var isCovered: Bool { whatsNew != nil || showsShortcutsSheet }
+    var isCovered: Bool { whatsNew != nil || showsShortcutsSheet || showsUpdateSheet }
 
     private func coverChanged() {
         updateHoveredItem()
@@ -327,6 +335,9 @@ final class NotchModel: ObservableObject {
     /// the calendar in System Settings, where 2026 can be 2569 (Buddhist) or
     /// 8 (Japanese), so every day looked long released or never due.
     var calendar: () -> Calendar = { Calendar(identifier: .gregorian) }
+
+    /// The Mac's local day, "2026-12-28".
+    var today: String { PopPolicy.localDayString(for: now(), calendar: calendar()) }
 
     private let preferences: Preferences
     private let client: FeedClient?
@@ -514,7 +525,7 @@ final class NotchModel: ObservableObject {
         closeSheet()
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
-        closeShortcutsSheet()
+        closeCover()
         whatsNew = sheet
         DebugHooks.log("whatsNew open \"\(sheet.heading)\" versions=\(sheet.releases.map(\.version).joined(separator: ",")) items=\(sheet.releases.reduce(0) { $0 + $1.items.count }) more=\(sheet.more)")
     }
@@ -532,7 +543,7 @@ final class NotchModel: ObservableObject {
         closeSheet()
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
-        closeWhatsNew()
+        closeCover()
         showsShortcutsSheet = true
         DebugHooks.log("shortcutsSheet open")
     }
@@ -544,10 +555,40 @@ final class NotchModel: ObservableObject {
         DebugHooks.log("shortcutsSheet closed")
     }
 
+    /// The Update button and the menu's "Update to X": pulls the panel down if it
+    /// isn't already, with what's new and the choices over the day. False when
+    /// there's no day yet to show it over.
+    @discardableResult
+    func showUpdateSheet() -> Bool {
+        guard feed != nil, updates?.offer != nil else { return false }
+        closeSheet()
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return false }
+        closeCover()
+        updates?.wantsAutomatic = false
+        showsUpdateSheet = true
+        DebugHooks.log("updateSheet open")
+        return true
+    }
+
+    func closeUpdateSheet() {
+        guard showsUpdateSheet else { return }
+        showsUpdateSheet = false
+        DebugHooks.log("updateSheet closed")
+    }
+
     /// Whichever sheet covers the day: back to the day as it was.
     func closeCover() {
         closeWhatsNew()
         closeShortcutsSheet()
+        closeUpdateSheet()
+    }
+
+    /// Esc on whichever sheet covers the day. On an update, Esc, × and Later
+    /// are the same.
+    func escapeCover() {
+        if showsUpdateSheet { updates?.later() }
+        closeCover()
     }
 
     // MARK: What people do
@@ -681,7 +722,9 @@ final class NotchModel: ObservableObject {
 
     /// Collapses the panel before opening Sparkle's dialog so the floating
     /// notch (above the menu bar) never covers the update prompt.
+    /// An update already on offer opens in the panel instead.
     func checkForUpdates() {
+        if showUpdateSheet() { return }
         collapse()
         updates?.checkForUpdates()
     }
@@ -1266,6 +1309,9 @@ final class NotchModel: ObservableObject {
         textSizeLimit: TextSize.Limit? = nil,
         whatsNew: WhatsNew.Sheet? = nil,
         shortcutsSheet: Bool = false,
+        update: UpdateOffer? = nil,
+        updateSheet: Bool = false,
+        installStep: Updates.InstallStep? = nil,
         shortcutHints: Bool = false,
         search: String? = nil,
         searchSection: String? = nil,
@@ -1295,6 +1341,12 @@ final class NotchModel: ObservableObject {
         }
         if let whatsNew { model.whatsNew = whatsNew }
         model.showsShortcutsSheet = shortcutsSheet
+        if let update {
+            let updates = Updates(preferences: preferences, today: { "" })
+            updates.pretend(update, step: installStep)
+            model.updates = updates
+            model.showsUpdateSheet = updateSheet
+        }
         if let search {
             model.isSearching = true
             model.searchQuery = search
