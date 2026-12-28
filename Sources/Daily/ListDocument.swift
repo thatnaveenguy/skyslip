@@ -15,15 +15,10 @@ import SwiftUI
 final class ListDocument: NSView {
     override var isFlipped: Bool { true }
 
-    /// The rows below the content: what each shows, and how to build one.
+    /// The rows below the content: what each shows, and how to build one. The
+    /// same key in the same place is the same view.
     struct Rows {
-        /// All a row's view is built from. The same key in the same place is the same view.
-        struct Key: Equatable {
-            let result: WeekSearch.Result
-            let isLast: Bool
-            let textSize: TextSize
-        }
-        var keys: [Key] = []
+        var keys: [LaterSearchRow.Key] = []
         var view: (Int) -> AnyView = { _ in AnyView(EmptyView()) }
     }
 
@@ -37,12 +32,12 @@ final class ListDocument: NSView {
     private var ahead: (work: DispatchWorkItem, due: DispatchTime)?
 
     /// Hears what the rows built so far show and where they are, as they're laid out.
-    var onRowFrames: (([(key: Rows.Key, frame: CGRect)]) -> Void)?
+    var onRowFrames: (([(key: LaterSearchRow.Key, frame: CGRect)]) -> Void)?
     /// Hears where the pointer is over the List, from its top-left, as it moves
     /// or the List scrolls under it; nil once it's off the List.
-    private let onPointer: ((CGPoint?) -> Void)?
+    private let onPointer: (CGPoint?) -> Void
 
-    init(onPointer: ((CGPoint?) -> Void)?) {
+    init(onPointer: @escaping (CGPoint?) -> Void) {
         self.onPointer = onPointer
         super.init(frame: .zero)
         add(content)
@@ -145,7 +140,7 @@ final class ListDocument: NSView {
         host.sizingOptions = [.intrinsicContentSize]
         // Each view hears the pointer over itself; where it is, is asked of the
         // whole List, so leaving one row for the next is never leaving the List.
-        if onPointer != nil { host.onPointer = { [weak self] _ in self?.reportPointer() } }
+        host.onPointer = { [weak self] _ in self?.reportPointer() }
         addSubview(host)
     }
 
@@ -180,7 +175,7 @@ final class ListDocument: NSView {
 
     /// Where the pointer really is now, whatever event brought us here.
     func reportPointer() {
-        guard let onPointer, let window else { return }
+        guard let window else { return }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         onPointer(visibleRect.contains(point) ? point : nil)
     }

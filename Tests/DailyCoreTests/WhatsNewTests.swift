@@ -84,6 +84,7 @@ final class WhatsNewTests: XCTestCase {
     // MARK: What a Mac sees
 
     func testOneVersionBehindSeesThatVersion() throws {
+        // 0.2.16 was fix-only, so it has no notes
         let sheet = try notes().sheet(lastSeen: "0.2.15", current: "0.2.17")
         XCTAssertEqual(versions(sheet), ["0.2.17"])
         XCTAssertNil(sheet?.since)
@@ -95,11 +96,6 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(versions(sheet), ["0.2.17", "0.2.15", "0.2.12"])
         XCTAssertEqual(sheet?.heading, "What’s new since 0.2.10")
         XCTAssertEqual(sheet?.more, 0)
-    }
-
-    func testVersionsWithoutNotesDontCount() throws {
-        // 0.2.16 was fix-only: from 0.2.15 there's only 0.2.17 to show.
-        XCTAssertEqual(versions(try notes().sheet(lastSeen: "0.2.15", current: "0.2.17")), ["0.2.17"])
     }
 
     func testAlreadyReadShowsTheLatestVersion() throws {
@@ -129,10 +125,6 @@ final class WhatsNewTests: XCTestCase {
         let sheet = try notes().sheet(lastSeen: "0.2.17", current: "0.2.18")
         XCTAssertEqual(versions(sheet), ["0.2.18"])
         XCTAssertEqual(sheet?.releases.first?.items.first?.title, "Coming soon")
-    }
-
-    func testNextIsLeftOutOfAReleasedVersion() throws {
-        XCTAssertEqual(versions(try notes().sheet(lastSeen: "0.2.15", current: "0.2.17")), ["0.2.17"])
     }
 
     func testManyItemsStopAtTheCapWithACountOfTheRest() throws {

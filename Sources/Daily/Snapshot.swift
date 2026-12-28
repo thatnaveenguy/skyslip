@@ -44,7 +44,7 @@ enum Snapshot {
         // (demo/make.sh), at the text size people start with: the
         // pill, the peek, List, every card of the day and the first prompt's sheet.
         if arguments.contains("--demo") {
-            let frames: [(String, NotchModel.Mode, ViewMode, Int, Bool, Bool)] = [
+            let frames: [(String, NotchMode, ViewMode, Int, Bool, Bool)] = [
                 ("pill", .pill, .cards, 0, true, false),
                 ("peek", .peek, .cards, 0, true, false),
                 ("list", .expanded, .list, 0, false, false),
@@ -52,18 +52,21 @@ enum Snapshot {
                 + [("sheet", .expanded, .cards, firstPrompt, false, true)]
             for (name, mode, viewMode, index, unread, sheet) in frames {
                 let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, unread: unread, sheetOpen: sheet)
-                guard write(scene(model, unread: unread, count: feed.latest.count, listEnd: false), name: name, to: out) else { return 1 }
+                guard write(scene(model, unread: unread, listEnd: false), name: name, to: out) else { return 1 }
             }
             return 0
         }
         let oldest = feed.days.count - 1
         let longLinks = longestLinks(feed, prompt: false)
         let longPromptLinks = longestLinks(feed, prompt: true)
-        let nextDay = nextCalendarDay(after: feed.latest.date)
+        let gregorian = Calendar(identifier: .gregorian)
+        let nextDay = PopPolicy.releaseTime(for: feed.latest.date, calendar: gregorian)
+            .flatMap { PopPolicy.nextMidnight(after: $0, calendar: gregorian) }
+            .map { PopPolicy.localDayString(for: $0, calendar: gregorian) } ?? feed.latest.date
         let waitingSoon = WaitingStatus(waitingForDate: nextDay, isHeldForNineAM: false, isYesterday: true)
         let waitingNineAM = WaitingStatus(waitingForDate: nextDay, isHeldForNineAM: true, isYesterday: true)
         // name, mode, view, card, day, unread, a prompt just copied, the List's end, waiting status, placement
-        let shots: [(String, NotchModel.Mode, ViewMode, Int, Int, Bool, Bool, Bool, WaitingStatus?, Placement)] = [
+        let shots: [(String, NotchMode, ViewMode, Int, Int, Bool, Bool, Bool, WaitingStatus?, Placement)] = [
             ("1-pill-unread", .pill, .cards, 0, 0, true, false, false, nil, .notch),
             ("1b-pill-read-hover", .pill, .cards, 0, 0, false, false, false, nil, .notch),
             ("1c-pill-yesterday", .pill, .cards, 0, 0, false, false, false, waitingSoon, .notch),
@@ -109,31 +112,31 @@ enum Snapshot {
         prompts.append(("3g-cards-story-sheet", feed, (0, 0), true, false))
 
         let unsized = shots.map { ($0, feed, false) } + peeks.map { name, feed in
-            ((name, NotchModel.Mode.peek, ViewMode.cards, 0, 0, true, false, false, WaitingStatus?.none, Placement.notch), feed, false)
+            ((name, NotchMode.peek, ViewMode.cards, 0, 0, true, false, false, WaitingStatus?.none, Placement.notch), feed, false)
         } + prompts.map { name, feed, at, sheet, copied in
-            ((name, NotchModel.Mode.expanded, ViewMode.cards, at.card, at.day, false, copied, false, WaitingStatus?.none, Placement.notch), feed, sheet)
+            ((name, NotchMode.expanded, ViewMode.cards, at.card, at.day, false, copied, false, WaitingStatus?.none, Placement.notch), feed, sheet)
         }
             // List under the pointer: a story's Copy icon after its links, and a prompt's
             + [("3a6-list-story-hover", false), ("3a7-list-prompt-hover", true)].map { name, end in
-                ((name, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, end, WaitingStatus?.none, Placement.notch), feed, false)
+                ((name, NotchMode.expanded, ViewMode.list, 0, 0, false, false, end, WaitingStatus?.none, Placement.notch), feed, false)
             }
             // List with the long prompt at the List's end, folded and opened
             + ["3a4-list-prompt-long", "3a5-list-prompt-long-open"].map {
-                (($0, NotchModel.Mode.expanded, ViewMode.list, 0, long.at.day, false, false, true, WaitingStatus?.none, Placement.notch), long.feed, false)
+                (($0, NotchMode.expanded, ViewMode.list, 0, long.at.day, false, false, true, WaitingStatus?.none, Placement.notch), long.feed, false)
             }
         // ⌘− at Small and ⌘+ at Large: the tip that says it's already there
         let limits = ["3a8-list-text-smallest", "3a9-list-text-largest"].map {
-            (($0, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)
+            (($0, NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)
         }
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
-        let shortcuts = [(("3a10-list-shortcuts", NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
+        let shortcuts = [(("3a10-list-shortcuts", NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
         // ⌘F: the field just opened over the day, results from the whole week
         // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
         // then only Prompts, and nothing found in them
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
                         ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar),
                         ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch)].map {
-            (($0.0, NotchModel.Mode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
+            (($0.0, NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
         }
         let all = unsized + limits + shortcuts + searches
         // List and the peek at the text sizes below Large: the same shots,
@@ -164,13 +167,13 @@ enum Snapshot {
             if baseName.hasSuffix("-open"), feed.days.indices.contains(long.at.day), feed.days[long.at.day].cards.indices.contains(long.at.card) {
                 model.toggleListPrompt(feed.days[long.at.day].cards[long.at.card].item.title)
             }
-            let view = scene(model, unread: unread, count: feed.latest.count, listEnd: listEnd)
+            let view = scene(model, unread: unread, listEnd: listEnd)
             guard write(view, name: name, to: out) else { return 1 }
         }
 
         // What's new from the right-click menu: one version (read up to
-        // 0.2.16, running 0.2.17), and every version since 0.2.0 with the
-        // newest unreleased notes as 0.2.18, at its top and scrolled to its end.
+        // 0.2.16, running 0.2.17), and every version since 0.2.0 up to
+        // 0.2.18, at its top and scrolled to its end.
         if let notes = WhatsNewNotes.shipped {
             let one = notes.sheet(lastSeen: "0.2.16", current: "0.2.17")
             let many = notes.sheet(lastSeen: "0.2.0", current: "0.2.18")
@@ -186,8 +189,21 @@ enum Snapshot {
             ]
             for (name, viewMode, sheet, end, placement) in sheets {
                 let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, unread: false, placement: placement, whatsNew: sheet)
-                guard write(scene(model, unread: false, count: feed.latest.count, listEnd: end), name: name, to: out) else { return 1 }
+                guard write(scene(model, unread: false, listEnd: end), name: name, to: out) else { return 1 }
             }
+        }
+
+        // Keyboard Shortcuts, over both views, with ↓ for next, and in Menu Bar mode
+        let shortcutSheets: [(String, ViewMode, CardArrowKeys, Placement)] = [
+            ("9a-shortcuts-list", .list, .upForNext, .notch),
+            ("9b-shortcuts-cards", .cards, .upForNext, .notch),
+            ("9c-shortcuts-list-down-for-next", .list, .downForNext, .notch),
+            ("9d-shortcuts-menubar", .list, .upForNext, .menuBar),
+        ]
+        for (name, viewMode, arrows, placement) in shortcutSheets {
+            let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, unread: false, placement: placement, shortcutsSheet: true)
+            model.cardArrowKeys = arrows
+            guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
         }
 
         // Dragging a story out: the one left behind in the notch, faded, and the
@@ -214,12 +230,63 @@ enum Snapshot {
             .environment(\.isSnapshot, true)
             guard write(view, name: name, to: out) else { return 1 }
         }
+
+        // Bookmarks: the icon filled under the pointer and on a card, then the
+        // Bookmarks view, searched, narrowed to a section, with one just removed,
+        // with nothing found and with none yet; and ⌘F, with an older bookmark
+        // that matches best ahead of the week.
+        let (short, kept) = withBookmarks(feed)
+        let old = kept[kept.count - 1]
+        // The start of its headline, as someone would type it
+        let words = old.item.title.replacingOccurrences(of: "`", with: "").split(separator: " ").prefix(2).joined(separator: " ")
+        let bookmarks: [(name: String, view: ViewMode, search: String?, scope: WeekSearch.Scope, section: String?, kept: [Bookmark], removed: [Bookmark], placement: Placement, size: TextSize)] = [
+            ("8a-list-bookmarked-hover", .list, nil, .week, nil, kept, [], .notch, .large),
+            ("8b-cards-bookmarked", .cards, nil, .week, nil, kept, [], .notch, .large),
+            ("8c-bookmarks", .list, "", .bookmarks, nil, kept, [], .notch, .large),
+            ("8c2-bookmarks-text-small", .list, "", .bookmarks, nil, kept, [], .notch, .small),
+            ("8c3-menubar-bookmarks", .list, "", .bookmarks, nil, kept, [], .menuBar, .large),
+            ("8d-bookmarks-search", .list, words, .bookmarks, nil, kept, [], .notch, .large),
+            ("8d2-bookmarks-section", .list, "", .bookmarks, old.section.heading, kept, [], .notch, .large),
+            ("8d3-bookmarks-search-none", .list, "quantum toaster", .bookmarks, nil, kept, [], .notch, .large),
+            ("8e-bookmarks-removed", .list, "", .bookmarks, nil, [kept[0]] + kept.dropFirst(2), [kept[1]], .notch, .large),
+            ("8f-bookmarks-none", .list, "", .bookmarks, nil, [], [], .notch, .large),
+            ("8g-list-search-older-first", .list, words, .week, nil, kept, [], .notch, .large),
+        ]
+        for shot in bookmarks {
+            let model = NotchModel.preview(feed: short, mode: .expanded, viewMode: shot.view, unread: false,
+                                           hovered: shot.name.hasSuffix("-hover") ? kept[0].item.title : nil,
+                                           placement: shot.placement, textSize: shot.size, search: shot.search, searchSection: shot.section,
+                                           searchScope: shot.scope, bookmarks: shot.kept, removedBookmarks: shot.removed)
+            guard write(scene(model, unread: false, listEnd: false), name: shot.name, to: out) else { return 1 }
+        }
+        // The same search as 3h2, with its second result bookmarked: its bookmark
+        // stays lit with no pointer on it
+        let word = searchWord(in: feed)
+        if let results = WeekSearch.results(in: feed, for: word), results.count > 1 {
+            let marked = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .list, unread: false, search: word,
+                                            bookmarks: [Bookmark(results[1].card, date: results[1].date, added: Date(timeIntervalSince1970: 0))])
+            guard write(scene(marked, unread: false, listEnd: false), name: "8h-list-search-bookmarked", to: out) else { return 1 }
+        }
         return 0
+    }
+
+    /// The feed's newest two days, and the top story of every day bookmarked,
+    /// so most have left the feed; the oldest is put two months back.
+    private static func withBookmarks(_ feed: Feed) -> (feed: Feed, bookmarks: [Bookmark]) {
+        var short = feed
+        short.days = Array(feed.days.prefix(2))
+        var kept = feed.days.compactMap { day in day.topStory.map { Bookmark($0, date: day.date, added: Date(timeIntervalSince1970: 0)) } }
+        if let last = kept.popLast() {
+            let parts = last.date.split(separator: "-").compactMap { Int($0) }
+            let month = parts[1] > 2 ? (parts[0], parts[1] - 2) : (parts[0] - 1, parts[1] + 10)
+            kept.append(Bookmark(last.card, date: String(format: "%04d-%02d-15", month.0, month.1), added: last.added))
+        }
+        return (short, kept)
     }
 
     /// The panel in `model`'s state over a stand-in desktop and menu bar, with
     /// the menu bar icon in Menu Bar mode.
-    private static func scene(_ model: NotchModel, unread: Bool, count: Int, listEnd: Bool) -> some View {
+    private static func scene(_ model: NotchModel, unread: Bool, listEnd: Bool) -> some View {
         let placement = model.placement
         let size = NotchLayout.size(for: model.mode, model: model)
         let menuBarHeight: CGFloat = model.geometry.notchHeight
@@ -238,7 +305,7 @@ enum Snapshot {
                         }
                     }
                     if unread {
-                        Text("\(count)")
+                        Text("\(model.feed?.latest.count ?? 0)")
                             .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.92))
                     }
@@ -340,17 +407,6 @@ enum Snapshot {
         let short = words.prefix(max(1, words.count / 3)).joined(separator: " ") + "."
         feed.days[0].sections[s].items[i].gist = repeated == 1 ? short : Array(repeating: gist, count: repeated).joined(separator: " ")
         return feed
-    }
-
-    private static func nextCalendarDay(after day: String) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let parts = day.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3,
-              let date = cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
-              let next = cal.date(byAdding: .day, value: 1, to: date)
-        else { return day }
-        return PopPolicy.localDayString(for: next, calendar: cal)
     }
 }
 #endif
