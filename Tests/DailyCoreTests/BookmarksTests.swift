@@ -84,8 +84,11 @@ final class BookmarksTests: XCTestCase {
     }
 
     func testGroups() {
-        let feed = Feed(version: 1, days: ["2026-12-25", "2026-12-19"].map { Feed.Day(date: $0, sections: []) })
-        XCTAssertEqual(["2026-12-25", "2026-12-19", "2026-12-18", "2026-11-30", "2025-12-31"].map { Bookmarks.group(of: $0, in: feed) },
-                       ["This week", "This week", "Earlier in December", "November", "December 2025"])
+        // The same with a week in the feed and with a month
+        for oldest in ["2026-12-19", "2026-11-26"] {
+            let feed = Feed(version: 1, days: ["2026-12-25", oldest].map { Feed.Day(date: $0, sections: []) })
+            XCTAssertEqual(["2026-12-25", "2026-12-19", "2026-12-18", "2026-11-30", "2025-12-31"].map { Bookmarks.group(of: $0, in: feed) },
+                           ["This week", "This week", "Earlier in December", "November", "December 2025"], oldest)
+        }
     }
 }

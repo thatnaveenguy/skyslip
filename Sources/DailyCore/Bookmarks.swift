@@ -1,7 +1,7 @@
 import Foundation
 
-/// A story or prompt someone kept, whole: the feed only holds a week, so a link
-/// back into it would lose the headline and gist once its day drops out.
+/// A story or prompt someone kept, whole: the feed only holds recent days, so a
+/// link back into it would lose the headline and gist once its day drops out.
 public struct Bookmark: Codable, Equatable, Sendable, Identifiable {
     /// The day it's from, `YYYY-MM-DD`.
     public let date: String
@@ -77,13 +77,14 @@ public struct Bookmarks: Equatable, Sendable {
     private static let months = ["January", "February", "March", "April", "May", "June",
                                  "July", "August", "September", "October", "November", "December"]
 
-    /// The label a day's bookmarks go under: "This week" while it's in the feed,
-    /// then "Earlier in December", "November", and last year's "December 2025".
+    /// The label a day's bookmarks go under: "This week" for the feed's newest day
+    /// and the six before it, however many days the feed holds, then "Earlier in December", "November", and last year's "December 2025".
     public static func group(of date: String, in feed: Feed) -> String {
-        if let oldest = feed.days.last?.date, date >= oldest { return "This week" }
+        let latest = feed.latest.date
+        if DayFormat.isInWeek(date, upTo: latest) { return "This week" }
         let parts = date.split(separator: "-")
         guard parts.count == 3, let month = Int(parts[1]), months.indices.contains(month - 1) else { return date }
-        let name = months[month - 1], latest = feed.latest.date
+        let name = months[month - 1]
         if latest.hasPrefix(date.prefix(7)) { return "Earlier in \(name)" }
         return latest.hasPrefix(date.prefix(4)) ? name : "\(name) \(parts[0])"
     }
