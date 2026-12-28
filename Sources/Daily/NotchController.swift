@@ -329,6 +329,8 @@ final class NotchController {
     private func applyPlacement(_ placement: Placement) {
         arrivalTimer?.invalidate()
         arrivalTimer = nil
+        // A hover's pill is the notch's: kept, it would be up already on the way back.
+        if placement == .menuBar, model.state.phase == .hoveredPill { model.leavePill() }
         stopWaitingForIcon()
         gaveUpOnIcon = false
         statusItem.setVisible(placement == .menuBar)
@@ -346,11 +348,15 @@ final class NotchController {
     /// the notch, and goes back as it does after a hover, once it's been seen
     /// and the pointer is off it.
     private func showArrival() {
-        // The panel was see-through until now. An animation started before macOS
-        // shows it would be cut short by the rebuild on becoming visible.
+        // Unread, the pill is up already, and stays.
+        guard model.mode == .hidden else { return }
+        // See-through for a moment, so nothing of a day that has just closed
+        // shows beside the notch.
+        panel.alphaValue = 0
         arrivalTimer = .once(after: 0.25) { [weak self] in
             guard let self else { return }
             self.arrivalTimer = nil
+            self.panel.alphaValue = 1
             guard self.model.mode == .hidden, self.panel.isOnActiveSpace else { return }
             self.arrivalTimer = .once(after: 1.2) { [weak self] in
                 guard let self else { return }
@@ -381,7 +387,12 @@ final class NotchController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let before = self.model.placement
-                if before == .menuBar, self.model.requestedPlacement == .notch, self.panelIsOpen { self.model.collapse() }
+                if before == .menuBar, self.model.requestedPlacement == .notch, self.panelIsOpen {
+                    // Out of sight already: its closing animation would carry on at the notch.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { self.model.collapse() }
+                }
                 // Always made, even if the panel closed meanwhile.
                 change()
                 // Moved: `applyPlacement` shows the panel, once it's in its new place.
