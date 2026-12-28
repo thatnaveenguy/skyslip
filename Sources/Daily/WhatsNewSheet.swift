@@ -44,38 +44,12 @@ enum WhatsNewNotes {
     #endif
 }
 
-/// Where the sheet sits: over the poster in Cards (and the "Showing …" line
-/// above it, if there is one), or over List, as tall as its notes up to the
-/// panel's height.
 struct WhatsNewLayer: View {
     @ObservedObject var model: NotchModel
     let sheet: WhatsNew.Sheet
 
     var body: some View {
-        switch model.viewMode {
-        case .cards:
-            let waiting = model.showsWaitingLine ? NotchLayout.Cards.waitingLineHeight + NotchLayout.Cards.spacing : 0
-            WhatsNewSheet(model: model, sheet: sheet, fills: true)
-                .frame(width: Poster.size.width, height: Poster.size.height + waiting)
-        case .list:
-            let room = NotchLayout.size(for: .expanded, model: model).height - model.topInset
-                - NotchLayout.Cards.navTop - NotchLayout.Cards.navHeight - NotchLayout.Cards.navBottom - 16
-            ZStack(alignment: .top) {
-                // The day dims under the notes, so none of it shows at their
-                // edges, and a click on it puts the notes away.
-                Color.black.opacity(0.82)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.closeWhatsNew() }
-                    .accessibilityHidden(true)
-                // As tall as the notes, or the panel's height with the notes scrolling.
-                ViewThatFits(in: .vertical) {
-                    WhatsNewSheet(model: model, sheet: sheet, fills: false)
-                    WhatsNewSheet(model: model, sheet: sheet, fills: true)
-                }
-                .frame(maxHeight: room, alignment: .top)
-                .padding(.horizontal, 16)
-            }
-        }
+        CoverLayer(model: model) { fills in WhatsNewSheet(model: model, sheet: sheet, fills: fills) }
     }
 }
 
@@ -91,12 +65,10 @@ struct WhatsNewSheet: View {
     @Environment(\.isSnapshot) private var isSnapshot
     @Environment(\.snapshotListEnd) private var snapshotAtEnd
 
-    static let ground = Color(hex: "#161B22")
     private static let fade: CGFloat = 36
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header.padding(.bottom, 18)
+        CoverSheet(heading: sheet.heading, fills: fills, close: model.closeWhatsNew) {
             if fills {
                 scrolling.frame(maxHeight: .infinity)
                     .padding(.bottom, 14)
@@ -105,39 +77,6 @@ struct WhatsNewSheet: View {
             }
             footer
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 20)
-        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Self.ground))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border))
-        // Clicks on the sheet stay on it: nothing under it opens or drags.
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {}
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(sheet.heading)
-    }
-
-    private var header: some View {
-        HStack {
-            Text(sheet.heading.uppercased())
-                .kerning(0.8)
-                .font(Theme.heading(10, .semibold))
-                .foregroundStyle(Theme.muted)
-            Spacer()
-            Button { model.closeWhatsNew() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.headline)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
-        }
-        .frame(height: 12)
     }
 
     /// The notes scroll between the heading and the foot, fading where there's more.
@@ -156,13 +95,12 @@ struct WhatsNewSheet: View {
                 notes.padding(.bottom, Self.fade - 12).padding(.trailing, 8)
             }
             .padding(.trailing, -8)
-            .scrollIndicators(.automatic)
             .overlay(alignment: .bottom) { fadeOut(towards: .bottom).allowsHitTesting(false) }
         }
     }
 
     private func fadeOut(towards edge: UnitPoint) -> some View {
-        LinearGradient(colors: [Self.ground.opacity(0), Self.ground], startPoint: edge == .top ? .bottom : .top, endPoint: edge)
+        LinearGradient(colors: [CoverSheetStyle.ground.opacity(0), CoverSheetStyle.ground], startPoint: edge == .top ? .bottom : .top, endPoint: edge)
             .frame(height: Self.fade)
     }
 

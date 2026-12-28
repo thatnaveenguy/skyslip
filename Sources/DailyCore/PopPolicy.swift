@@ -29,8 +29,6 @@ public struct ReleaseSnapshot: Equatable, Sendable {
     public let visible: Feed?
     /// The earliest upcoming 9:00 AM local release among held days, if any.
     public let nextRelease: Date?
-    /// The earliest held day waiting for its 9:00 AM release, if any.
-    public let heldDay: Feed.Day?
     /// Non-nil when the latest visible day is earlier than the reader's local today.
     public let waitingStatus: WaitingStatus?
 }
@@ -76,28 +74,28 @@ public enum PopPolicy {
     }
 
     /// Formats `date` as `YYYY-MM-DD` in `calendar`'s timezone.
-    public static func localDayString(for date: Date, calendar: Calendar = .current) -> String {
+    public static func localDayString(for date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         guard let y = c.year, let m = c.month, let d = c.day else { return "" }
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
 
     /// `YYYY-MM-DD` at 9:00 AM in `calendar`'s timezone.
-    public static func releaseTime(for day: String, calendar: Calendar = .current) -> Date? {
+    public static func releaseTime(for day: String, calendar: Calendar) -> Date? {
         guard let parts = parseDay(day) else { return nil }
         return calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day, hour: releaseHour, minute: 0, second: 0))
     }
 
     /// True once `now` has reached `day` at 9:00 AM in `calendar`'s timezone.
     /// Malformed dates default to released so bad data never hides the feed.
-    public static func isReleased(_ day: String, at now: Date, calendar: Calendar = .current) -> Bool {
+    public static func isReleased(_ day: String, at now: Date, calendar: Calendar) -> Bool {
         guard let release = releaseTime(for: day, calendar: calendar) else { return true }
         return now >= release
     }
 
     /// Filters a fetched feed to days already released in `calendar`'s timezone,
     /// returning the next scheduled release time and any waiting status cue.
-    public static func releasedFeed(from feed: Feed, at now: Date, calendar: Calendar = .current) -> ReleaseSnapshot {
+    public static func releasedFeed(from feed: Feed, at now: Date, calendar: Calendar) -> ReleaseSnapshot {
         var released: [Feed.Day] = []
         var held: [Feed.Day] = []
         for day in feed.days {
@@ -114,12 +112,12 @@ public enum PopPolicy {
         let status = visible.flatMap {
             waitingStatus(visibleLatest: $0.latest.date, heldDay: earliestHeld?.date, at: now, calendar: calendar)
         }
-        return ReleaseSnapshot(visible: visible, nextRelease: nextRelease, heldDay: earliestHeld, waitingStatus: status)
+        return ReleaseSnapshot(visible: visible, nextRelease: nextRelease, waitingStatus: status)
     }
 
     /// Non-nil when the newest visible edition is older than the reader's local
     /// calendar date (e.g. Tuesday morning before Tuesday's edition releases).
-    public static func waitingStatus(visibleLatest: String, heldDay: String?, at now: Date, calendar: Calendar = .current) -> WaitingStatus? {
+    public static func waitingStatus(visibleLatest: String, heldDay: String?, at now: Date, calendar: Calendar) -> WaitingStatus? {
         let today = localDayString(for: now, calendar: calendar)
         guard !today.isEmpty, visibleLatest < today else { return nil }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now).map { localDayString(for: $0, calendar: calendar) }
@@ -135,21 +133,14 @@ public enum PopPolicy {
     /// - Waiting for today before 8:45 AM local: every 30 minutes, capped at 8:50 AM
     ///   so a publish just before 9am is downloaded in time for the 9:00 AM pop.
     /// - Waiting for today from 8:45 AM local onward: every 5 minutes until it lands.
-    public static func nextPollTime(after now: Date, latestFetchedDay: String?, calendar: Calendar = .current) -> (date: Date, isTight: Bool) {
+    public static func nextPollTime(after now: Date, latestFetchedDay: String?, calendar: Calendar) -> (date: Date, isTight: Bool) {
         let today = localDayString(for: now, calendar: calendar)
         if let latestFetchedDay, !today.isEmpty, latestFetchedDay >= today {
             return (now.addingTimeInterval(regularPollInterval), false)
         }
 
-        let comps = calendar.dateComponents([.year, .month, .day], from: now)
-        let start = calendar.date(from: DateComponents(
-            year: comps.year, month: comps.month, day: comps.day,
-            hour: morningPollStartHour, minute: morningPollStartMinute, second: 0
-        ))
-        let catchup = calendar.date(from: DateComponents(
-            year: comps.year, month: comps.month, day: comps.day,
-            hour: morningPollStartHour, minute: morningCatchupMinute, second: 0
-        ))
+        let start = calendar.date(bySettingHour: morningPollStartHour, minute: morningPollStartMinute, second: 0, of: now)
+        let catchup = calendar.date(bySettingHour: morningPollStartHour, minute: morningCatchupMinute, second: 0, of: now)
 
         if let start, now >= start {
             return (now.addingTimeInterval(waitingPollInterval), true)
@@ -163,7 +154,7 @@ public enum PopPolicy {
 
     /// One second past next local midnight, so an awake Mac updates `waitingStatus`
     /// when the calendar date rolls over.
-    public static func nextMidnight(after now: Date, calendar: Calendar = .current) -> Date? {
+    public static func nextMidnight(after now: Date, calendar: Calendar) -> Date? {
         let startOfToday = calendar.startOfDay(for: now)
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) else { return nil }
         return tomorrow.addingTimeInterval(1)

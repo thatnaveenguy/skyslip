@@ -12,7 +12,7 @@ import Sparkle
 ///
 /// It never opens a window on its own: a scheduled check that has an update
 /// ready (or one Sparkle couldn't install by itself) turns the menu's
-/// "Check for updates…" into "Update to X…" instead, so it stays quiet like
+/// "Check for Updates" into "Update to X" instead, so it stays quiet like
 /// the rest of the app.
 @MainActor
 final class Updates: NSObject, ObservableObject {
@@ -28,7 +28,6 @@ final class Updates: NSObject, ObservableObject {
     private var pendingInstall: (() -> Void)?
     private var idleTimer: Timer?
     private var lockObservers: [NSObjectProtocol] = []
-    private var hasTriggeredInstall = false
 
     /// Only installed copies update themselves, so a dev build run from build/
     /// isn't replaced by the latest release. In debug builds `DAILY_UPDATES=1`
@@ -43,7 +42,9 @@ final class Updates: NSObject, ObservableObject {
 
     init(
         isPanelBusy: @escaping @MainActor () -> Bool = { false },
-        hasOtherWindows: @escaping @MainActor () -> Bool = { NSApp.windows.contains { $0.isVisible && !($0 is NotchPanel) } },
+        // About's and Sparkle's windows have title bars. The panel doesn't, nor
+        // does the menu bar icon, which has a window of its own in NSApp.windows.
+        hasOtherWindows: @escaping @MainActor () -> Bool = { NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) } },
         idleSeconds: @escaping @MainActor () -> TimeInterval = { NotchModel.idleSeconds() }
     ) {
         self.isPanelBusy = isPanelBusy
@@ -65,14 +66,6 @@ final class Updates: NSObject, ObservableObject {
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
     }
 
-    deinit {
-        idleTimer?.invalidate()
-        for observer in lockObservers {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            DistributedNotificationCenter.default().removeObserver(observer)
-        }
-    }
-
     var isRunning: Bool { controller != nil }
 
     func checkForUpdates() {
@@ -89,7 +82,6 @@ final class Updates: NSObject, ObservableObject {
 
     private func stageForIdleInstall(version: String, handler: @escaping () -> Void) {
         pendingInstall = handler
-        hasTriggeredInstall = false
         waiting = version
         DebugHooks.log("update \(version) staged; waiting for idle (\(Int(idleThreshold))s) or screen lock")
         installLockObservers()
@@ -97,7 +89,7 @@ final class Updates: NSObject, ObservableObject {
     }
 
     private func evaluatePendingInstall(isScreenLocked: Bool) {
-        guard pendingInstall != nil, !hasTriggeredInstall else { return }
+        guard pendingInstall != nil else { return }
         idleTimer?.invalidate()
         idleTimer = nil
 
@@ -127,8 +119,7 @@ final class Updates: NSObject, ObservableObject {
     }
 
     private func installPending(reason: String) {
-        guard let handler = pendingInstall, !hasTriggeredInstall else { return }
-        hasTriggeredInstall = true
+        guard let handler = pendingInstall else { return }
         pendingInstall = nil
         waiting = nil
         clearIdleSchedule()

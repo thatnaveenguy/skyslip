@@ -99,15 +99,10 @@ public enum TextSize: String, CaseIterable, Sendable {
     /// character the key types, so it follows the keyboard layout: on a German
     /// one + has a key of its own, and the key where US has = types ´. Layouts
     /// with other alphabets (Cyrillic, Greek) still type = and - there.
-    public static func shortcutStep(keyCode: UInt16, characters: String?) -> Int? {
+    public static func shortcutStep(characters: String?) -> Int? {
         switch characters {
         case "+", "=": return 1
         case "-": return -1
-        default: break
-        }
-        switch keyCode {
-        case 69: return 1 // keypad +
-        case 78: return -1 // keypad −
         default: return nil
         }
     }

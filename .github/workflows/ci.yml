@@ -1,10 +1,10 @@
 name: CI
 
+# Everything a release checks, without releasing. Only runs by hand, on any
+# branch: GitHub's macOS runners are scarce, so pull requests don't use them.
+# Test on a Mac before merging; release.yml runs these checks on a merge to
+# main, before it publishes anything.
 on:
-  pull_request:
-    # A day of news doesn't change the app: daily.yml checks it, in seconds.
-    paths-ignore:
-      - 'daily/**'
   workflow_dispatch:
 
 # Nothing here needs to write to the repo.
@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A newer push to the same PR makes the older run pointless.
+  # A newer run on the same branch makes the older one pointless.
   cancel-in-progress: true
 
 jobs:
@@ -36,40 +36,15 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # No .build cache: the package has no dependencies to download, and a fresh
-      # checkout gives every source file a new modification time, so SwiftPM
-      # would recompile everything anyway.
-      - name: Build
-        run: swift build
-
-      - name: Test
+      # No .build cache: a fresh checkout gives every source file a new
+      # modification time, so SwiftPM would recompile everything anyway.
+      # Builds every target, the app included, before testing. A `swift build`
+      # step of its own only held the runner longer.
+      - name: Build and test
         run: swift test
 
-      - name: Check the version script
-        run: |
-          test "$(printf '' | scripts/next-version.sh next patch)" = 0.1.0
-          test "$(printf 'v0.1.9\nv0.1.10\n' | scripts/next-version.sh next patch)" = 0.1.11
-          test "$(printf 'v0.9.4\n' | scripts/next-version.sh next minor)" = 0.10.0
-          test "$(printf 'v0.9.4\n' | scripts/next-version.sh next major)" = 1.0.0
-          test "$(echo 'Add a pane [minor] (#3)' | scripts/next-version.sh bump)" = minor
-
-      - name: Check WHATS_NEW.md is stamped for a release
-        # A PR into main releases what's under "## Next": stamp it with its
-        # version first (scripts/whats-new.sh stamp on dev).
-        if: github.base_ref == 'main'
-        run: scripts/whats-new.sh check
-
-      - name: Check the What's new script
-        run: |
-          WORK="$RUNNER_TEMP/whats-new"
-          mkdir -p "$WORK"
-          printf '# x\n\n## Next\n\n- **A.** b. <!-- icon: star -->\n\n## 0.1.0\n\n- **C.** d.\n' > "$WORK/WHATS_NEW.md"
-          mkdir -p "$WORK/scripts" && cp scripts/whats-new.sh scripts/next-version.sh "$WORK/scripts/"
-          ! "$WORK/scripts/whats-new.sh" check
-          "$WORK/scripts/whats-new.sh" stamp 0.2.0
-          "$WORK/scripts/whats-new.sh" check
-          test "$("$WORK/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
-          test "$("$WORK/scripts/whats-new.sh" notes 0.1.0)" = '- **C.** d.'
+      - name: Check the version and What's new scripts
+        run: scripts/check-scripts.sh
 
       - name: Bundle the app
         # The same universal, ad-hoc signed build a release makes.
@@ -82,53 +57,35 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/Daily"
           lipo "$APP/Contents/MacOS/Daily" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # Write to files before grepping: piping into `grep -q` under
-          # `set -o pipefail` turns an early exit into SIGPIPE (141), which `!`
-          # would negate into a false pass. `strings -` scans all sections.
+          # Files, not pipes, so a failing codesign or strings stops the step.
+          # `strings -` scans all sections.
           codesign -d --entitlements - --xml "$APP" > "$RUNNER_TEMP/entitlements.plist"
           grep -Fq '<key>com.apple.security.app-sandbox</key>' "$RUNNER_TEMP/entitlements.plist"
           strings - "$APP/Contents/MacOS/Daily" > "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'CGWindowListCreateImage' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_DEBUG' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_FEED_URL' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_UPDATES' "$RUNNER_TEMP/daily.strings"
-          ! grep -Fq 'DAILY_UPDATE_FEED_URL' "$RUNNER_TEMP/daily.strings"
+          # `if`, not `! grep`: the shell never stops on a command that starts with `!`.
+          if grep -E 'CGWindowListCreateImage|DAILY_(DEBUG|FEED_URL|UPDATES|UPDATE_FEED_URL)' "$RUNNER_TEMP/daily.strings"; then
+            echo "::error::Debug code found in the release build."
+            exit 1
+          fi
           # What's New reads its notes from the bundle.
           cmp WHATS_NEW.md "$APP/Contents/Resources/WHATS_NEW.md"
 
-      - name: Check the appcast
-        # With a throwaway key, the way a release signs its zip: the appcast is
-        # valid XML and its signature checks out.
+      - name: Check the install script and appcast
+        # With a throwaway key, made and checked the way a release does it.
         run: |
           APP="build/$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" Support/Info.plist).app"
-          WORK="$RUNNER_TEMP/appcast"
+          WORK="$RUNNER_TEMP/release"
           mkdir -p "$WORK"
           ditto -c -k --keepParent "$APP" "$WORK/test.zip"
-          openssl genpkey -algorithm ed25519 -out "$WORK/key.pem"
-          KEY="$(openssl pkey -in "$WORK/key.pem" -outform DER | tail -c 32 | base64)"
-          SPARKLE_PRIVATE_KEY="$KEY" scripts/appcast.sh "$WORK/test.zip" 0.0.0 "$GITHUB_RUN_NUMBER" > "$WORK/appcast.xml"
-          xmllint --noout "$WORK/appcast.xml"
-          # A version with notes carries them, as Markdown, and is still valid XML.
-          NOTED="$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' WHATS_NEW.md | head -n 1)"
-          SPARKLE_PRIVATE_KEY="$KEY" scripts/appcast.sh "$WORK/test.zip" "$NOTED" "$GITHUB_RUN_NUMBER" > "$WORK/noted.xml"
-          xmllint --noout "$WORK/noted.xml"
-          grep -Fq '<description sparkle:format="markdown">' "$WORK/noted.xml"
-          SIGNATURE="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$WORK/appcast.xml")"
-          printf '%s' "$KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --verify "$WORK/test.zip" "$SIGNATURE" --ed-key-file -
-
-      - name: Check the install script
-        # The way a release writes it: valid sh, every placeholder filled in,
-        # and the checksum it checks the download against is the zip's. No
-        # variable runs straight into a non-ASCII character ("$VERSION…"): in
-        # a UTF-8 locale macOS sh reads that character as part of the name,
-        # and set -u stops the script on an "unbound variable". Write ${VERSION}.
-        run: |
-          WORK="$RUNNER_TEMP/appcast"
           scripts/install-script.sh "$WORK/test.zip" 0.0.0 > "$WORK/install.sh"
-          sh -n "$WORK/install.sh"
-          perl -ne 'if (/\$[A-Za-z_]\w*[^\x00-\x7f]/) { print "$ARGV:$.: $_"; $bad = 1 } END { exit $bad }' "$WORK/install.sh"
-          ! grep -n '@[A-Z_]*@' "$WORK/install.sh"
-          grep -q "ZIP_SHA256='$(shasum -a 256 "$WORK/test.zip" | cut -d ' ' -f 1)'" "$WORK/install.sh"
+          openssl genpkey -algorithm ed25519 -out "$WORK/key.pem"
+          SPARKLE_PRIVATE_KEY="$(openssl pkey -in "$WORK/key.pem" -outform DER | tail -c 32 | base64)"
+          export SPARKLE_PRIVATE_KEY
+          # A version with notes, so the appcast carries them, as Markdown.
+          NOTED="$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' WHATS_NEW.md | head -n 1)"
+          scripts/appcast.sh "$WORK/test.zip" "$NOTED" "$GITHUB_RUN_NUMBER" > "$WORK/appcast.xml"
+          grep -Fq '<description sparkle:format="markdown">' "$WORK/appcast.xml"
+          scripts/check-release-files.sh "$WORK/test.zip" "$WORK/install.sh" "$WORK/appcast.xml"
 
       - name: Pack and check the disk image
         # Mounts the image and checks the app inside, as a release does.
