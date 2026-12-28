@@ -8,7 +8,7 @@ description: How to check SkySlip's behaviour in the real running app (hover, po
 Snapshots aren't enough for hover, popping, timers, menus or keys.
 
 1. Build a debug bundle: `CONFIGURATION=debug scripts/bundle.sh`.
-2. Run one copy at a time (`pkill -x Daily` before launching yours; two copies both draw over the notch, and it has no Dock icon so it's not in Force Quit).
+2. Quit any running copy: `pkill -x Daily`.
 3. Launch it with `DAILY_DEBUG=1 DAILY_CAPTURE_DIR="$HOME/Library/Containers/com.nobodyme.daily/Data/tmp/<dir>"`.
 4. Drive view, layout and key flows with `scripts/debug.sh` and read `<dir>/debug.log`, which logs every state change.
 5. **For real pointer input (hover, clicks outside, right-click menus, sweeps):**
@@ -19,6 +19,5 @@ Snapshots aren't enough for hover, popping, timers, menus or keys.
 6. **Validate the harness before trusting a pass:**
    - Reproduce the bug with the fix off first (a same-binary A/B toggle is best). If the unfixed build looks fine, debug the harness before trusting the fix.
    - When an action silently does nothing, check `debug.log`, `CGSessionCopyCurrentDictionary()` (`CGSSessionScreenIsLocked`), `NSWorkspace.shared.frontmostApplication`, and `panel.isOnActiveSpace` before moving on.
-7. When you're done, quit your debug copy and relaunch `/Applications/SkySlip.app` if installed, unless I ask you to leave your copy running.
 
 More flags (local feed, forgetting what was read, updates) are in `DEVELOPMENT.md#build-and-run`.

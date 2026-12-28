@@ -1,24 +1,26 @@
 # Releases
 
-Every merge to `main` publishes a new [GitHub Release](https://github.com/thatnaveenguy/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
+Every merge to `main` that touches what ships publishes a new [GitHub Release](https://github.com/thatnaveenguy/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
 
 ## What happens on a merge
 
-`.github/workflows/release.yml` runs on each push to `main`:
+`.github/workflows/release.yml` runs on each push to `main` that touches what ships (listed below):
 
-1. Runs the tests (`swift test`). A failing test stops the release.
-2. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
+1. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
+2. Checks the version and notes scripts (`scripts/check-scripts.sh`) and runs the tests (`swift test`).
 3. Builds the universal app (`scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
 4. Signs and notarizes it, if the signing secrets are set (see below).
 5. Packs it two ways: a disk image (`scripts/dmg.sh`) that people open and drag onto the Applications link inside, and a zip. The disk image is mounted and the app inside checked before it ships. With the signing secrets set, the disk image is signed and notarized too.
-6. Writes `install.sh`, the Terminal install (`scripts/install-script.sh`, see below), and signs the zip for updates and writes `appcast.xml` (`scripts/appcast.sh`), if the updates key is set (see below).
+6. Writes `install.sh`, the Terminal install (`scripts/install-script.sh`, see below), and signs the zip for updates and writes `appcast.xml` (`scripts/appcast.sh`), if the updates key is set (see below). `scripts/check-release-files.sh` checks both.
 7. Creates the tag `vX.Y.Z` and a release with `SkySlip-X.Y.Z.dmg`, `SkySlip-X.Y.Z.zip`, a `.sha256` checksum for each, `install.sh` and `appcast.xml`. Its notes start with the version's lines from `WHATS_NEW.md`.
+
+If any step fails, nothing is published, and people keep the last release. Fix it on `dev` and merge again. If GitHub never found a macOS runner ("The job was not acquired by Runner"), re-run the job.
 
 Only pushes that touch what ships (`Sources/`, `Support/`, `Package.swift`, `Package.resolved`, `WHATS_NEW.md`, or the packaging scripts in `scripts/`) trigger a release. Changes limited to docs, tests, skills, dev scripts or workflows do not release. To release `main` anyway, run the **Release** workflow by hand from the Actions tab.
 
 Releases run one at a time. If two merges land close together, the second waits for the first.
 
-Pull requests run `.github/workflows/ci.yml` instead: build, test, bundle and pack the disk image, with no release.
+Pull requests don't run any of this, whichever branch they're for: GitHub's macOS runners are scarce, so a merge to `main` is the first time GitHub builds the app. Test on a Mac before merging. To have GitHub check a branch without releasing it, run the **CI** workflow (`.github/workflows/ci.yml`) on it by hand from the Actions tab.
 
 ## Before the release PR
 
@@ -28,7 +30,7 @@ The app's *What's New* reads [WHATS_NEW.md](../WHATS_NEW.md), where PRs add thei
 scripts/whats-new.sh stamp
 ```
 
-It renames `## Next` to the version `scripts/next-version.sh` works out, so put any `[minor]` or `[major]` PR in `dev` first. CI fails a PR into `main` while `## Next` still has lines. If a release goes out unstamped anyway, it stamps its own build, so the app and the notes are still right, and warns: stamp `dev` with that version afterwards. More in [DEVELOPMENT.md](../DEVELOPMENT.md#whats-new).
+It renames `## Next` to the version `scripts/next-version.sh` works out, so put any `[minor]` or `[major]` PR in `dev` first. Nothing on GitHub checks this before the merge; `scripts/whats-new.sh check` fails while `## Next` still has lines. If a release goes out unstamped anyway, it stamps its own build, so the app and the notes are still right, and warns: stamp `dev` with that version afterwards. More in [DEVELOPMENT.md](../DEVELOPMENT.md#whats-new).
 
 ## How the version is chosen
 

@@ -53,11 +53,9 @@
 	<!-- Required for Sparkle to replace the app bundle from inside the App Sandbox. -->
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
-	<key>SUEnableSystemProfiling</key>
-	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Daily AI news from thecuriousengineer.dev</string>
-	<!-- Where About and Report a Bug… point. They name the product, so they
+	<!-- Where About and Report a Bug point. They name the product, so they
 	     live here rather than in the code. -->
 	<key>DailyProductPageURL</key>
 	<string>https://thecuriousengineer.dev/products/skyslip/</string>
