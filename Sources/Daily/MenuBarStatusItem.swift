@@ -57,7 +57,6 @@ final class MenuBarStatusItem: NSObject {
 
     func update() {
         guard let button = statusItem?.button else { return }
-        button.image = Self.glyphImage
         if model.isUnread, let day = model.feed?.latest, day.count > 0 {
             let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
             button.attributedTitle = NSAttributedString(
@@ -69,32 +68,33 @@ final class MenuBarStatusItem: NSObject {
         } else {
             button.title = ""
             button.imagePosition = .imageOnly
-            button.setAccessibilityLabel("\(Product.name)")
+            button.setAccessibilityLabel(Product.name)
         }
-    }
-
-    /// True if `window` is the status item's own menu bar button window.
-    func owns(_ window: NSWindow) -> Bool {
-        statusItem?.button?.window === window
     }
 
     /// The status item button's window, while the icon is shown.
     var buttonWindow: NSWindow? { statusItem?.button?.window }
 
     /// Whether macOS has put the icon in the menu bar yet. A new status item's
-    /// window starts below the bottom of the screen, and macOS moves it into
+    /// window starts at the bottom of the screen, and macOS moves it into
     /// the menu bar about 0.1 s later (`NSWindow.didMoveNotification`).
     var isPlaced: Bool { anchorRect() != nil }
 
     /// Screen rectangle of the status item button and its display, for anchoring
-    /// the popover. Nil until the icon is on its screen (`isPlaced`).
+    /// the popover. Nil until the icon is in the menu bar (`isPlaced`).
     func anchorRect() -> (rect: NSRect, screen: NSScreen)? {
         guard let button = statusItem?.button,
               let window = button.window,
               let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         else { return nil }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-        guard rect.intersects(screen.frame) else { return nil }
+        // Merely on screen isn't enough: a new icon starts at the bottom left
+        // corner, overlapping the edge, and can pass the menu bar's left end,
+        // which is the Apple menu's.
+        guard rect.intersects(screen.frame),
+              rect.midY > screen.frame.midY,
+              rect.minX > screen.frame.minX
+        else { return nil }
         return (rect, screen)
     }
 
@@ -123,14 +123,13 @@ final class MenuBarStatusItem: NSObject {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        let login = makeItem("Open at login", action: #selector(toggleLoginItem))
+        let login = makeItem("Open at Login", action: #selector(toggleLoginItem))
         login.state = model.opensAtLogin ? .on : .off
         menu.addItem(login)
-        menu.addItem(makeItem(model.movePlacementTitle, action: #selector(togglePlacement)))
         let arrows = makeItem(CardArrowKeys.menuTitle, action: #selector(swapCardArrows))
         arrows.state = model.cardArrowKeys == .upForNext ? .on : .off
-        if #available(macOS 14.4, *) { arrows.subtitle = CardArrowKeys.menuSubtitle }
         menu.addItem(arrows)
+        menu.addItem(makeItem(model.movePlacementTitle, action: #selector(togglePlacement)))
         let textSize = NSMenuItem(title: TextSize.menuTitle, action: nil, keyEquivalent: "")
         let sizes = NSMenu(title: TextSize.menuTitle)
         for size in TextSize.menuOrder {
@@ -143,16 +142,23 @@ final class MenuBarStatusItem: NSObject {
         menu.addItem(textSize)
 
         menu.addItem(.separator())
-        menu.addItem(makeItem("About \(Product.name)", action: #selector(showAbout)))
-        if model.whatsNewSheet != nil {
-            menu.addItem(makeItem("What’s New in \(Product.name)…", action: #selector(showWhatsNew)))
-        }
-        if let updates = model.updates, updates.isRunning {
-            let title = updates.waiting.map { "Update to \($0)…" } ?? "Check for updates…"
+        let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
+        if let updates {
+            let title = updates.waiting.map { "Update to \($0)" } ?? "Check for Updates"
             menu.addItem(makeItem(title, action: #selector(checkForUpdates)))
         }
+        let hasNotes = model.whatsNewSheet != nil
+        if hasNotes {
+            menu.addItem(makeItem("What’s New in \(Product.name)", action: #selector(showWhatsNew)))
+        }
+        if updates != nil || hasNotes { menu.addItem(.separator()) }
+
+        menu.addItem(makeItem("About \(Product.name)", action: #selector(showAbout)))
+        if model.feed != nil {
+            menu.addItem(makeItem("Keyboard Shortcuts", action: #selector(showShortcuts)))
+        }
         if Product.repository != nil {
-            menu.addItem(makeItem("Report a bug…", action: #selector(reportBug)))
+            menu.addItem(makeItem("Report a Bug", action: #selector(reportBug)))
         }
 
         menu.addItem(.separator())
@@ -173,6 +179,7 @@ final class MenuBarStatusItem: NSObject {
         if let raw = item.representedObject as? String, let size = TextSize(rawValue: raw) { model.textSize = size }
     }
     @objc private func showAbout() { model.showAbout() }
+    @objc private func showShortcuts() { model.showShortcutsSheet() }
     @objc private func showWhatsNew() { model.showWhatsNew() }
     @objc private func checkForUpdates() { model.checkForUpdates() }
     @objc private func reportBug() { model.reportBug() }

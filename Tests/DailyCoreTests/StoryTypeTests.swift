@@ -3,26 +3,14 @@ import DailyCore
 import XCTest
 
 final class StoryTypeTests: XCTestCase {
-    func testACardStartsAtItsLayoutsOwnSize() {
-        XCTAssertEqual(StoryType.of(.standard).titleSize, 21)
-        XCTAssertEqual(StoryType.of(.standard).gistSize, 16)
-        XCTAssertEqual(StoryType.of(.compactHeadline).titleSize, 18)
-        XCTAssertEqual(StoryType.of(.compactHeadline).gistSize, 15.5)
-        XCTAssertEqual(StoryType.of(.denseHeadline), StoryType.floor)
-    }
-
     func testStepsGoDownToTheFloorWithTheHookAtLeast14pt() {
         let steps = StoryType.steps(for: .standard) { _ in 3 }
         XCTAssertEqual(steps.map(\.titleSize), [21, 17.5, 16.5, 15.5])
         XCTAssertEqual(steps.map(\.gistSize), [16, 15, 14.5, 14])
         XCTAssertEqual(steps.last, StoryType.floor)
         XCTAssertEqual(StoryType.steps(for: .compactHeadline) { _ in 3 }.map(\.titleSize), [18, 17.5, 16.5, 15.5])
-        // Each step down sets the headline smaller than the one before, and never the hook bigger.
-        for (larger, smaller) in zip(steps, steps.dropFirst()) {
-            XCTAssertLessThan(smaller.titleSize, larger.titleSize)
-            XCTAssertLessThanOrEqual(smaller.gistSize, larger.gistSize)
-            XCTAssertLessThanOrEqual(smaller.gistOpacity, larger.gistOpacity)
-        }
+        XCTAssertEqual(StoryType.compact.gistSize, 15.5)
+        XCTAssertEqual(steps.map(\.gistOpacity), [0.88, 0.78, 0.76, 0.74])
     }
 
     func testAHookPastFiveLinesSkipsTheCardsOwnSize() {
@@ -61,14 +49,6 @@ final class StoryTypeTests: XCTestCase {
 
     func testThreeLinksAllShow() {
         XCTAssertEqual(shown(["Blog post", "GitHub", "Docs"]), 3)
-    }
-
-    func testEightLinksFoldToTwoLinesWithMore() {
-        let labels = ["The announcement", "Persistent reasoning docs", "Persistent mode post", "System card",
-                      "Benchmark table", "Pricing", "API changelog", "Migration guide"]
-        let count = shown(labels)
-        XCTAssertGreaterThan(count, 0)
-        XCTAssertLessThan(count, 8)
     }
 
     func testFoldedLinksTakeTwoLinesWithRoomForMore() {
