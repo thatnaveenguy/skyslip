@@ -42,7 +42,8 @@ public struct NotchState: Equatable, Sendable {
         case markPeeked(String)
         case startPeekTimer
         case cancelPeekTimer
-        case openURL(URL)
+        /// `inBackground`: behind the app in front, which keeps the focus.
+        case openURL(URL, inBackground: Bool)
     }
 
     public private(set) var phase: Phase = .empty
@@ -187,10 +188,14 @@ public struct NotchState: Equatable, Sendable {
         return transition(to: .hidden)
     }
 
-    public mutating func open(_ url: URL) -> [Effect] {
+    /// Opens a post and puts the panel away. With `keepingPanel` (⌥ held), the
+    /// pulled-down day stays as it is and the post opens in the background, so
+    /// several can be opened in a row.
+    public mutating func open(_ url: URL, keepingPanel: Bool = false) -> [Effect] {
         guard url.isSafeHTTPS else { return [] }
+        if keepingPanel, phase == .expanded { return [.openURL(url, inBackground: true)] }
         var effects = markRead()
-        effects.append(.openURL(url))
+        effects.append(.openURL(url, inBackground: false))
         effects += transition(to: feed == nil ? .empty : .hidden)
         return effects
     }

@@ -172,7 +172,7 @@ final class DebugHooks {
             // Who has the keyboard: the app in front should stay in front, the
             // panel only key, and while searching, the field first responder.
             let editor = model.searchField?.currentEditor()
-            Self.log("focus front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none") active=\(NSApp.isActive) panelKey=\(panel.isKeyWindow) searching=\(model.isSearching) query=\"\(model.searchQuery)\" section=\(model.searchSection ?? "all") fieldEditing=\(editor != nil && panel.firstResponder === editor) view=\(model.viewMode)")
+            Self.log("focus front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none") active=\(NSApp.isActive) panelKey=\(panel.isKeyWindow) searching=\(model.isSearching) query=\"\(model.searchQuery)\" scope=\(model.searchScope) section=\(model.searchSection ?? "all") fieldEditing=\(editor != nil && panel.firstResponder === editor) view=\(model.viewMode)")
         case "quit": NSApp.terminate(nil)
         case "bug-url": Self.log("bug-url \(AboutAndFeedback.bugReportURL(hasNotch: model.geometry.hasNotch)?.absoluteString ?? "none")")
         case let key where key.hasPrefix("key:"): press(String(key.dropFirst(4)))
@@ -180,6 +180,7 @@ final class DebugHooks {
         case "cmd:up": pressCommand(down: false)
         case let hold where hold.hasPrefix("key-hold:"): self.hold(String(hold.dropFirst(9)))
         case let click where click.hasPrefix("click:"): self.click(String(click.dropFirst(6)))
+        case let click where click.hasPrefix("opt-click:"): self.click(String(click.dropFirst(10)), modifiers: .option)
         case let drag where drag.hasPrefix("drag:"): self.drag(String(drag.dropFirst(5)))
         case let swipe where swipe.hasPrefix("swipe:"): self.swipe(String(swipe.dropFirst(6)))
         case let wheel where wheel.hasPrefix("wheel:"): self.wheel(String(wheel.dropFirst(6)))
@@ -190,7 +191,7 @@ final class DebugHooks {
     private static let keyCodes: [String: (UInt16, String)] = [
         "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
         "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"), "return": (36, "\r"), "space": (49, " "),
-        "cmd-plus": (24, "="), "cmd-minus": (27, "-"), "cmd-f": (3, "f"),
+        "cmd-plus": (24, "="), "cmd-minus": (27, "-"), "cmd-f": (3, "f"), "cmd-d": (2, "d"), "b": (11, "b"),
         "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
         "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
     ]
@@ -229,8 +230,13 @@ final class DebugHooks {
     }
 
     private func press(_ name: String, isARepeat: Bool = false) {
-        guard let (code, characters) = Self.keyCodes[name] else { return Self.log("unknown key \(name)") }
-        postKey(code, characters, flags: name.hasPrefix("cmd-") ? .command : [], isARepeat: isARepeat)
+        // `opt-` before any key holds ⌥ too: opt-space, opt-cmd-1
+        let holdsOption = name.hasPrefix("opt-")
+        let key = holdsOption ? String(name.dropFirst(4)) : name
+        var modifiers: NSEvent.ModifierFlags = key.hasPrefix("cmd-") ? .command : []
+        if holdsOption { modifiers.insert(.option) }
+        guard let (code, characters) = Self.keyCodes[key] else { return Self.log("unknown key \(name)") }
+        postKey(code, characters, flags: modifiers, isARepeat: isARepeat)
     }
 
     private func postKey(_ code: UInt16, _ characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = [], isARepeat: Bool = false) {
@@ -240,19 +246,19 @@ final class DebugHooks {
         NSApp.postEvent(event, atStart: false)
     }
 
-    private func postMouse(_ type: NSEvent.EventType, at location: NSPoint) {
-        guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+    private func postMouse(_ type: NSEvent.EventType, at location: NSPoint, flags: NSEvent.ModifierFlags = []) {
+        guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
         NSApp.postEvent(event, atStart: false)
     }
 
     /// A left click on the panel: a press, then a release a moment later.
-    private func click(_ point: String) {
+    private func click(_ point: String, modifiers: NSEvent.ModifierFlags = []) {
         let parts = point.split(separator: ",").compactMap { Double($0) }
         guard parts.count == 2 else { return Self.log("click needs x,y") }
         let location = panelPoint(x: parts[0], y: parts[1])
-        postMouse(.leftMouseDown, at: location)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.postMouse(.leftMouseUp, at: location) }
+        postMouse(.leftMouseDown, at: location, flags: modifiers)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.postMouse(.leftMouseUp, at: location, flags: modifiers) }
     }
 
     /// A press at x,y, a move of dy points (down is positive) over ms

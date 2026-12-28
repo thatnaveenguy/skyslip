@@ -12,6 +12,8 @@ enum Theme {
     static let segmentOn = Color(hex: "#21262D")
     static let unreadDot = Color(hex: "#F06A24")
     static let copiedGreen = Color(hex: "#3FB950")
+    /// Behind what a search matched.
+    static let searchTint = headline.opacity(0.18)
 
     /// The pill, the card labels, the card number and the key hints. Everything
     /// else is in the system font.
