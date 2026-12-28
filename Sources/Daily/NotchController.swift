@@ -990,7 +990,7 @@ final class NotchController {
                     if model.openListItem(number: listNumber, keepingPanel: !commandAlone) { return true }
                 }
                 guard model.viewMode == .list,
-                      let step = TextSize.shortcutStep(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) else { return false }
+                      let step = TextSize.shortcutStep(characters: event.charactersIgnoringModifiers) else { return false }
                 // At the biggest or smallest size, it stays there and says so.
                 model.stepTextSize(step)
                 return true
