@@ -231,7 +231,7 @@ final class NotchModel: ObservableObject {
     /// Every field there is: switching from Cards, SwiftUI makes two and drops
     /// the newer one a moment later.
     private let searchFields = NSHashTable<NSTextField>.weakObjects()
-    /// Where the search looks: the week, with older bookmarks, or in Bookmarks
+    /// Where the search looks: the feed, with older bookmarks, or in Bookmarks
     /// only what's bookmarked.
     @Published private(set) var searchScope = WeekSearch.Scope.week
     /// How many results are built at most, until Show more (`showMoreResults`):
@@ -933,7 +933,7 @@ final class NotchModel: ObservableObject {
     }
 
     /// Esc in the field, "‹ Fri" and the bookmark button again: from Bookmarks,
-    /// back to the day in the view it was in; from the week's search, the day.
+    /// back to the day in the view it was in; from the news search, the day.
     func closeSearch() {
         // The switch to Cards ends the search once they're built, so the List
         // doesn't show the day for a moment on the way.
@@ -942,7 +942,7 @@ final class NotchModel: ObservableObject {
         if preparedView != .cards { endSearch() }
     }
 
-    // MARK: Search the week
+    // MARK: Search the news
 
     /// What ⌘F finds for what's typed: every day in the feed and the older
     /// bookmarks, the closest match first. Nil until something is typed or a
@@ -963,7 +963,7 @@ final class NotchModel: ObservableObject {
         return results
     }
 
-    /// The sections the search can be narrowed to: the week's, or the bookmarks'.
+    /// The sections the search can be narrowed to: the feed's, or the bookmarks'.
     var searchSections: [WeekSearch.SectionChoice] {
         guard let feed else { return [] }
         return isShowingBookmarks ? WeekSearch.sections(of: bookmarks.all, in: feed) : WeekSearch.sections(in: feed)
@@ -981,8 +981,8 @@ final class NotchModel: ObservableObject {
         resultLimit += Self.resultPage
     }
 
-    /// Search the Week from the menu: the week, from Bookmarks too.
-    func searchTheWeek() {
+    /// Search the News from the menu: every day, from Bookmarks too.
+    func searchTheNews() {
         if isShowingBookmarks { endSearch() }
         startSearch()
     }

@@ -110,6 +110,13 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(DayFormat.weekday("not-a-date"), "not-a-date")
     }
 
+    func testADayLinkIsAWeekdayForAWeekThenADate() {
+        XCTAssertEqual(["2026-12-04", "2026-11-28", "2026-11-27", "2026-11-05"].map { DayFormat.link($0, asOf: "2026-12-04") },
+                       ["Fri", "Sat", "27 Nov", "5 Nov"])
+        XCTAssertEqual(DayFormat.link("2026-12-28", asOf: "2027-01-02"), "Mon")
+        XCTAssertEqual(DayFormat.link("not-a-date", asOf: "2026-12-04"), "not-a-date")
+    }
+
     func testIsSafeHTTPSOnlyAcceptsHTTPSWithHost() {
         XCTAssertTrue(URL(string: "https://thecuriousengineer.dev/daily/")!.isSafeHTTPS)
         XCTAssertTrue(URL(string: "HTTPS://X.COM/handle/status/1")!.isSafeHTTPS)

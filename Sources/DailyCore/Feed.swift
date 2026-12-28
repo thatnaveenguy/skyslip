@@ -19,7 +19,7 @@ public extension URL {
     }
 }
 
-/// The last week of the Daily AI news, as published at
+/// The latest days of the Daily AI news, as published at
 /// `Preferences.defaultFeedURL` (built from `daily/` by `scripts/daily/build.mjs`).
 public struct Feed: Codable, Equatable, Sendable {
     /// The newest format this app understands. The feed only bumps it for a
@@ -27,7 +27,7 @@ public struct Feed: Codable, Equatable, Sendable {
     public static let supportedVersion = 1
 
     public var version: Int
-    /// Up to seven days, newest first.
+    /// As many days as the feed has, newest first.
     public var days: [Day]
     /// The latest released version of the app ("1.0.12"), so a new one is noticed
     /// with the news (`UpdateAnnouncement`). Missing when the feed couldn't tell.
