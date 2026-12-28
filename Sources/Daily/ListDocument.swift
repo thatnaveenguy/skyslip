@@ -7,7 +7,7 @@ import SwiftUI
 /// as the document view AppKit turns responsive scrolling off again.
 ///
 /// Under the content it can take more rows, each in a hosting view of its own,
-/// built as the List nears them. A search can match the whole week, 75 rows and
+/// built as the List nears them. A search can match all the news, 75 rows and
 /// more, and about four fit on screen. In one stack, each row added laid out all
 /// the rows above it again, which dropped frames, as a `LazyVStack` did (see
 /// `DailyList`). Here a new row only lays out itself, once, and stays: scrolling

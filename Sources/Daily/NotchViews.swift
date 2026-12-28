@@ -117,7 +117,7 @@ struct NotchMenu: View {
         // ⌘F, shown here so it can be found: the menu's own copy of the key
         // only works while the menu is open.
         if model.feed != nil {
-            Button("Search the Week") { model.searchTheWeek() }
+            Button("Search the News") { model.searchTheNews() }
                 .keyboardShortcut("f")
             Button("Bookmarks") { model.showBookmarks() }
                 .keyboardShortcut("b", modifiers: [])
@@ -390,7 +390,8 @@ struct TextSizeLimitTip: View {
 
 /// The blog's day links either side of the List | Cards switch: "‹ Sat" to the
 /// day before, "Mon ›" to the day after, and "Today" once two or more days back.
-/// The last week pages inside the notch, and "‹" stops at the oldest day.
+/// Past a week back, a date: "‹ 28 Nov". The feed's days page inside the notch,
+/// and "‹" stops at the oldest.
 /// At the end is the button for the bookmarks. While they show, the row says so
 /// instead: "‹ Fri" goes back to the day, and their count is where the switch was.
 struct DayNav: View {
@@ -406,10 +407,10 @@ struct DayNav: View {
             HStack {
                 if model.isShowingBookmarks {
                     if let day = model.day {
-                        link("‹ \(DayFormat.weekdayShort(day.date))", help: "Back to \(label(day.date)) (Esc)") { model.closeSearch() }
+                        link("‹ \(DayFormat.link(day.date, asOf: feed.latest.date))", help: "Back to \(label(day.date)) (Esc)") { model.closeSearch() }
                     }
                 } else if let older = feed.older(than: model.dayIndex) {
-                    link("‹ \(DayFormat.weekdayShort(feed.days[older].date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
+                    link("‹ \(DayFormat.link(feed.days[older].date, asOf: feed.latest.date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
                 }
                 Spacer()
                 HStack(spacing: 14) {
@@ -429,7 +430,7 @@ struct DayNav: View {
 
     @ViewBuilder private var newerLinks: some View {
         if let newer = feed.newer(than: model.dayIndex) {
-            link("\(DayFormat.weekdayShort(feed.days[newer].date)) ›", help: "Next day, \(label(feed.days[newer].date)) (→)") { model.showNewerDay() }
+            link("\(DayFormat.link(feed.days[newer].date, asOf: feed.latest.date)) ›", help: "Next day, \(label(feed.days[newer].date)) (→)") { model.showNewerDay() }
         }
         if model.dayIndex >= 2 {
             let title = model.waitingStatus != nil ? "Latest" : "Today"
@@ -535,7 +536,7 @@ struct DailyList: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.isSearching {
-                // A field of its own for the week and for Bookmarks, each empty to start with
+                // A field of its own for the news and for Bookmarks, each empty to start with
                 SearchBar(model: model).id(model.searchScope)
             }
             scrolled
@@ -1234,7 +1235,7 @@ struct SlottedRuns {
     static func cached(item: Feed.Item, sizes: ItemSizes, width: CGFloat, runs: () -> Runs) -> SlottedRuns {
         let key = Key(item: item, sizes: sizes, width: width)
         if let hit = cache[key] { return hit }
-        // The week's items at a few text sizes; start over rather than grow, as `WrapWidths` does.
+        // 30 days' items at a text size or two; start over rather than grow, as `WrapWidths` does.
         if cache.count > 600 { cache.removeAll() }
         let runs = runs()
         let slotted = runs.withIconSlots(size: sizes.source, gap: PostIcons.gap)
@@ -1573,7 +1574,7 @@ enum WrapWidths {
 
     private static func cached(_ key: String, _ width: () -> Double) -> CGFloat {
         if let hit = cache[key] { return hit }
-        // Room for the week: a card asks for up to 20 widths and line counts
+        // Room for about two weeks of cards: a card asks for up to 20 widths and line counts
         // (a headline and a gist at each size it may step down to), and at 200
         // a second day wiped the first, so paging back worked them all out
         // again. Under 1 MB full; past that, start over rather than grow.

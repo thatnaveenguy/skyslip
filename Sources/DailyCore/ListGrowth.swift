@@ -1,7 +1,7 @@
 import Foundation
 
 /// How far down List's rows are built when there are many of them (a search of
-/// the whole week), as heights from the top. Building one takes a few
+/// all the news), as heights from the top. Building one takes a few
 /// milliseconds, so they're built as the List nears them.
 public enum ListGrowth {
     /// The results built together, with the count over them: about a screen
