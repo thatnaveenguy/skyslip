@@ -128,7 +128,8 @@ Versions up to 1.0.9 read `thecuriousengineer.dev/daily/latest.json`. A temporar
 - **Drag a story out.** Drag any row or card into Slack, Notes or Mail. It drops as the post's text. <!-- icon: hand.draw -->
 ```
 
-- **One line per feature, not per PR.** A bold title of a few words, then one sentence saying what it does and the key or gesture to use. Three PRs polishing one feature make one line. The first line of a version is its biggest change.
+- **One line per feature, not per PR.** A bold title of a few words, then a short sentence or two saying what it does and the key or gesture to use. Three PRs polishing one feature make one line. The first line of a version is its biggest change.
+- **Write it as you'd tell a friend.** Start with what they can now do, not the feature's name or how it works. One action and one main key per sentence, and leave the other ways to do it to the Keyboard Shortcuts sheet. Name the less familiar keys: "Option (⌥)". "Hold Option (⌥) while you click a post", not "Hold ⌥ while you click, or with Space or ⌘1 to ⌘9".
 - **Leave out everything else:** the README and docs, CI, releases, refactors, styling polish, and fixes most people never hit. If someone might not notice it, it doesn't go in. A version with no lines doesn't appear in the app.
 - **The icon** is an [SF Symbol](https://developer.apple.com/sf-symbols/) name in the comment, which GitHub doesn't show. Without one the line gets `sparkles`.
 - **Only that shape:** headings `## Next` or `## X.Y.Z`, newest first, and `- **Title.** text` lines under them, with `` `code` `` and **bold** inside the text. `swift test` reads the real file and fails on anything else, on a symbol macOS 14 doesn't have, or on a title over 40 or a line over 140 characters.
