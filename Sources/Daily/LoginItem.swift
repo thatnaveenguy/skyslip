@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import ServiceManagement
 
@@ -19,12 +18,7 @@ enum LoginItem {
     /// Running from /Applications or ~/Applications, not a dev build.
     static var isInstalled: Bool {
         let path = Bundle.main.bundleURL.standardizedFileURL.path
-        return isBundled && Self.isInstalledPath(path, homeDirectory: realHomeDirectory)
-    }
-
-    static func isInstalledPath(_ path: String, homeDirectory: String) -> Bool {
-        let normalizedHome = homeDirectory.hasSuffix("/") ? String(homeDirectory.dropLast()) : homeDirectory
-        return path.hasPrefix("/Applications/") || path.hasPrefix(normalizedHome + "/Applications/")
+        return isBundled && (path.hasPrefix("/Applications/") || path.hasPrefix(realHomeDirectory + "/Applications/"))
     }
 
     static var isEnabled: Bool {

@@ -28,7 +28,6 @@ final class Updates: NSObject, ObservableObject {
     private var pendingInstall: (() -> Void)?
     private var idleTimer: Timer?
     private var lockObservers: [NSObjectProtocol] = []
-    private var hasTriggeredInstall = false
 
     /// Only installed copies update themselves, so a dev build run from build/
     /// isn't replaced by the latest release. In debug builds `DAILY_UPDATES=1`
@@ -67,14 +66,6 @@ final class Updates: NSObject, ObservableObject {
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
     }
 
-    deinit {
-        idleTimer?.invalidate()
-        for observer in lockObservers {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            DistributedNotificationCenter.default().removeObserver(observer)
-        }
-    }
-
     var isRunning: Bool { controller != nil }
 
     func checkForUpdates() {
@@ -91,7 +82,6 @@ final class Updates: NSObject, ObservableObject {
 
     private func stageForIdleInstall(version: String, handler: @escaping () -> Void) {
         pendingInstall = handler
-        hasTriggeredInstall = false
         waiting = version
         DebugHooks.log("update \(version) staged; waiting for idle (\(Int(idleThreshold))s) or screen lock")
         installLockObservers()
@@ -99,7 +89,7 @@ final class Updates: NSObject, ObservableObject {
     }
 
     private func evaluatePendingInstall(isScreenLocked: Bool) {
-        guard pendingInstall != nil, !hasTriggeredInstall else { return }
+        guard pendingInstall != nil else { return }
         idleTimer?.invalidate()
         idleTimer = nil
 
@@ -129,8 +119,7 @@ final class Updates: NSObject, ObservableObject {
     }
 
     private func installPending(reason: String) {
-        guard let handler = pendingInstall, !hasTriggeredInstall else { return }
-        hasTriggeredInstall = true
+        guard let handler = pendingInstall else { return }
         pendingInstall = nil
         waiting = nil
         clearIdleSchedule()

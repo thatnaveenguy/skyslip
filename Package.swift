@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         // Everything that isn't UI: the feed, when to pop, preferences, colours. Unit tested.
         .target(name: "DailyCore"),
-        // The menu-bar-less app: the notch panel and its SwiftUI views.
+        // The app: the notch panel, the menu bar item and their SwiftUI views.
         .executableTarget(
             name: "Daily",
             dependencies: ["DailyCore", .product(name: "Sparkle", package: "Sparkle")]

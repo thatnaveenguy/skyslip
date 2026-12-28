@@ -13,7 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private var scheduledRefresh: Task<Void, Never>?
     private var updates: Updates!
-    private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let preferences = Preferences()
@@ -44,28 +43,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             // Give the network a few seconds to come back after wake, but release
             // any already-cached edition whose 9:00 AM has passed straight away.
-            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.model.popIfDue()
                     self?.refresh(after: 5)
                 }
-            })
+            }
         }
         // A pop held back while a full-screen app was in front goes out on return.
-        observers.append(workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.popIfDue() }
-        })
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.controller.reposition() }
-        })
+        }
         // Travelling across timezones or changing the system timezone immediately
         // re-evaluates the 9:00 AM local release gate and poll schedule.
-        observers.append(NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.model.popIfDue()
                 self?.scheduleNextCheck()
             }
-        })
+        }
     }
 
     /// Re-opening the app from Spotlight or Applications while it's already
@@ -84,11 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // clock override sits in the past (or the system clock steps forward),
         // `Timer(fire:)` would fire immediately in a tight loop.
         let delay = max(next.date.timeIntervalSince(now), 1)
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh(after: 0) }
-        }
+        let timer = Timer.once(after: delay) { [weak self] in self?.refresh(after: 0) }
         timer.tolerance = next.isTight ? 30 : 5 * 60
-        RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         DebugHooks.log("next poll in \(Int(delay / 60)) min (tight=\(next.isTight)) at \(next.date.formatted(.iso8601))")
     }

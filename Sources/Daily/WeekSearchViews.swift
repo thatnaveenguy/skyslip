@@ -130,7 +130,6 @@ enum SearchSectionMenu {
             NSBezierPath(ovalIn: rect).fill()
             return true
         }
-        image.isTemplate = false
         return image
     }
 
@@ -166,7 +165,6 @@ struct SearchField: NSViewRepresentable {
             attributes: [.foregroundColor: NSColor(Theme.muted), .font: NSFont.systemFont(ofSize: 14)])
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.cell?.wraps = false
         field.lineBreakMode = .byClipping
         field.delegate = context.coordinator
         field.setAccessibilityLabel(SearchBar.placeholder(model.searchScope))
@@ -229,7 +227,7 @@ struct WeekSearchList: View {
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        let text = TextSizing(model.textSize)
+        let text = model.textSize
         let shown = Array(results.prefix(model.resultLimit).enumerated())
         let groups = groups(of: shown.map(\.element))
         VStack(alignment: .leading, spacing: 0) {
@@ -306,7 +304,7 @@ struct WeekSearchList: View {
         return typed.isEmpty ? "\(count) THIS WEEK" : count
     }
 
-    @ViewBuilder private func empty(_ text: TextSizing) -> some View {
+    @ViewBuilder private func empty(_ text: TextSize) -> some View {
         let section = model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""
         VStack(alignment: .leading, spacing: 4) {
             if isBookmarks, model.bookmarks.all.isEmpty {

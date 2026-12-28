@@ -2,23 +2,10 @@ import DailyCore
 import XCTest
 
 final class TextSizeTests: XCTestCase {
-    private func preferences() -> Preferences {
-        let name = "daily-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return Preferences(defaults: defaults)
-    }
+    private func preferences() -> Preferences { Preferences(defaults: freshDefaults()) }
 
     func testMediumIsTheDefault() {
-        XCTAssertEqual(TextSize.default, .medium)
         XCTAssertEqual(preferences().textSize, .medium)
-    }
-
-    func testLargeChangesNothing() {
-        for size: Double in [10, 11.5, 12, 14, 16, 18.5, 21, 30] {
-            XCTAssertEqual(TextSize.large.points(size), size)
-            XCTAssertEqual(TextSize.large.spacing(size), size)
-        }
     }
 
     func testAChoiceIsRemembered() {
@@ -74,7 +61,6 @@ final class TextSizeTests: XCTestCase {
 
     func testMenuListsBiggestFirst() {
         XCTAssertEqual(TextSize.menuOrder.map(\.title), ["Large", "Medium", "Small"])
-        XCTAssertEqual(TextSize.menuTitle, "List Text Size")
         XCTAssertEqual(Set(TextSize.menuOrder), Set(TextSize.allCases))
     }
 

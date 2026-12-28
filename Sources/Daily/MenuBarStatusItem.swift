@@ -57,7 +57,6 @@ final class MenuBarStatusItem: NSObject {
 
     func update() {
         guard let button = statusItem?.button else { return }
-        button.image = Self.glyphImage
         if model.isUnread, let day = model.feed?.latest, day.count > 0 {
             let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
             button.attributedTitle = NSAttributedString(
@@ -69,13 +68,8 @@ final class MenuBarStatusItem: NSObject {
         } else {
             button.title = ""
             button.imagePosition = .imageOnly
-            button.setAccessibilityLabel("\(Product.name)")
+            button.setAccessibilityLabel(Product.name)
         }
-    }
-
-    /// True if `window` is the status item's own menu bar button window.
-    func owns(_ window: NSWindow) -> Bool {
-        statusItem?.button?.window === window
     }
 
     /// The status item button's window, while the icon is shown.

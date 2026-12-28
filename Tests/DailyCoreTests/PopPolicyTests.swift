@@ -28,12 +28,7 @@ final class PopPolicyTests: XCTestCase {
 }
 
 final class PreferencesTests: XCTestCase {
-    private func fresh() -> Preferences {
-        let name = "daily-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return Preferences(defaults: defaults)
-    }
+    private func fresh() -> Preferences { Preferences(defaults: freshDefaults()) }
 
     func testRemembersTheChosenView() {
         let preferences = fresh()

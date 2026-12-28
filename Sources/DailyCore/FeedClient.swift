@@ -27,7 +27,7 @@ private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate, @un
 /// `304 Not Modified`, and keeps the last good copy on disk so the notch still
 /// works offline or when the network is slow to come back after wake.
 public final class FeedClient: @unchecked Sendable {
-    /// Upper bound on `latest.json` (normally ~15 KB), guarding against
+    /// Upper bound on `latest.json` (normally ~40 KB), guarding against
     /// unbounded memory/disk usage from a misbehaving server.
     public static let maxResponseBytes = 2 * 1024 * 1024
 
@@ -66,22 +66,14 @@ public final class FeedClient: @unchecked Sendable {
 
     /// The copy from the last successful fetch, if any.
     public func cached() -> Feed? {
-        guard Self.fileSize(at: cacheFile).map({ $0 <= Self.maxResponseBytes }) ?? false,
-              let data = try? Data(contentsOf: cacheFile),
-              data.count <= Self.maxResponseBytes
-        else { return nil }
+        guard let data = try? Data(contentsOf: cacheFile) else { return nil }
         return try? Feed.decode(data)
     }
 
     public func fetch() async throws -> Result {
         #if DEBUG
         if url.isFileURL {
-            if let size = Self.fileSize(at: url), size > Self.maxResponseBytes {
-                throw FetchError.responseTooLarge
-            }
-            let data = try Data(contentsOf: url)
-            guard data.count <= Self.maxResponseBytes else { throw FetchError.responseTooLarge }
-            return Result(feed: try Feed.decode(data), changed: true)
+            return Result(feed: try Feed.decode(Data(contentsOf: url)), changed: true)
         }
         #endif
 
@@ -133,9 +125,5 @@ public final class FeedClient: @unchecked Sendable {
             preferences.etag = nil
         }
         return Result(feed: feed, changed: true)
-    }
-
-    private static func fileSize(at url: URL) -> Int? {
-        try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
     }
 }

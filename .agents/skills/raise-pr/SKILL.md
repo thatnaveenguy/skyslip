@@ -21,12 +21,7 @@ description: Checklist for opening, updating and finishing a SkySlip pull reques
 
 ## What's New
 
-When the PR adds something people will notice and can try, add its line under `## Next` in `WHATS_NEW.md` (how: `DEVELOPMENT.md#whats-new`), and suggest an SF Symbol for it.
-
-- The notes are user-facing only: say what changed for them and what to try.
-- Speed and battery gains go in, written as what people feel.
-- Never docs, README, CI, refactors, polish or small fixes people may not notice.
-- One line per feature: a follow-up PR edits the line rather than adding another.
+When the PR adds something people will notice and can try, or that makes it feel faster or easier on the battery, add its line under `## Next` in `WHATS_NEW.md` (how: `DEVELOPMENT.md#whats-new`), and suggest an SF Symbol for it.
 
 ## After it merges
 

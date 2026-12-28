@@ -1,13 +1,13 @@
 # Releases
 
-Every merge to `main` publishes a new [GitHub Release](https://github.com/thatnaveenguy/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
+Every merge to `main` that touches what ships publishes a new [GitHub Release](https://github.com/thatnaveenguy/skyslip/releases) with the app attached. Nothing is done by hand: no tags to push, no version to edit.
 
 ## What happens on a merge
 
-`.github/workflows/release.yml` runs on each push to `main`:
+`.github/workflows/release.yml` runs on each push to `main` that touches what ships (listed below):
 
-1. Runs the tests (`swift test`). A failing test stops the release.
-2. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
+1. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
+2. Runs the tests (`swift test`). A failing test stops the release.
 3. Builds the universal app (`scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
 4. Signs and notarizes it, if the signing secrets are set (see below).
 5. Packs it two ways: a disk image (`scripts/dmg.sh`) that people open and drag onto the Applications link inside, and a zip. The disk image is mounted and the app inside checked before it ships. With the signing secrets set, the disk image is signed and notarized too.
