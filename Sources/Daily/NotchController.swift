@@ -312,8 +312,7 @@ final class NotchController {
         apply(model.mode)
         updateMonitors(for: model.state.phase)
         model.renderToken += 1
-        // Waiting for the menu bar icon, the panel fades in once it's placed.
-        if iconWait == nil { fadeInAfterPlacement() }
+        fadeInAfterPlacement()
     }
 
     /// Whether the panel shows something people are looking at: the peek or the day.
@@ -351,9 +350,11 @@ final class NotchController {
     }
 
     /// Ends a placement fade: fades the open panel in at its new place, or,
-    /// if it closed meanwhile, gives it the alpha `apply` would have.
+    /// if it closed meanwhile, gives it the alpha `apply` would have. While the
+    /// panel waits for the menu bar icon, it does nothing: `waitForIcon` calls
+    /// it again once the panel is placed.
     private func fadeInAfterPlacement() {
-        guard placementFading else { return }
+        guard placementFading, iconWait == nil else { return }
         placementFadeGeneration += 1
         let generation = placementFadeGeneration
         guard panelIsOpen else {
