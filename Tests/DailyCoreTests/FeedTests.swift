@@ -83,6 +83,16 @@ final class FeedTests: XCTestCase {
         XCTAssertNil(feed.latest.sections[0].items[0].gist)
     }
 
+    func testReadsTheLatestAppVersionWhenTheFeedHasIt() throws {
+        let json = """
+        {"version":1,"appVersion":"1.0.12","days":[{"date":"2026-12-01",
+         "sections":[{"heading":"Top story","shades":["#2C47D8"],"ink":"#FFFFFF",
+           "items":[{"kind":"story","title":"T","handle":"h","url":"https://x.com/h/status/1","extras":[]}]}]}]}
+        """
+        XCTAssertEqual(try Feed.decode(Data(json.utf8)).appVersion, "1.0.12")
+        XCTAssertNil(try Feed.decode(fixture()).appVersion)
+    }
+
     func testRefusesANewerFormat() {
         let json = #"{"version":2,"days":[]}"#
         XCTAssertThrowsError(try Feed.decode(Data(json.utf8))) { error in

@@ -3,8 +3,9 @@ import Combine
 import DailyCore
 import Sparkle
 
-/// Updates, through Sparkle. Once a day it fetches `appcast.xml` from the
-/// latest GitHub Release (a few hundred bytes). When there's a newer version it
+/// Updates, through Sparkle. Once a day, or as soon as the feed names a newer
+/// version (`feedAnnounced`), it fetches `appcast.xml` from the latest GitHub
+/// Release (about 1 KB). When there's a newer version it
 /// downloads it in the background, checks its EdDSA signature against
 /// `SUPublicEDKey`, and installs it silently once the panel is collapsed and
 /// the Mac is idle or locked (or when the app quits, whichever comes first).
@@ -25,6 +26,8 @@ final class Updates: NSObject, ObservableObject {
     private let idleSeconds: @MainActor () -> TimeInterval
     private let idleThreshold: TimeInterval
 
+    /// The last version the feed announced that was looked for.
+    private var lastAnnounced: String?
     private var pendingInstall: (() -> Void)?
     private var idleTimer: Timer?
     private var lockObservers: [NSObjectProtocol] = []
@@ -76,6 +79,21 @@ final class Updates: NSObject, ObservableObject {
             return
         }
         controller?.checkForUpdates(nil)
+    }
+
+    /// The feed was read, and names `version` as the latest release. A newer one
+    /// starts the same quiet check the daily timer does, which then counts a day
+    /// from it. One already under way or waiting to install is left alone, and
+    /// the next read of the feed asks again.
+    func feedAnnounced(_ version: String?) {
+        guard let updater = controller?.updater, updater.automaticallyChecksForUpdates,
+              waiting == nil, pendingInstall == nil, !updater.sessionInProgress,
+              let running = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              UpdateAnnouncement.shouldCheck(announced: version, running: running, lastChecked: lastAnnounced)
+        else { return }
+        lastAnnounced = version
+        DebugHooks.log("the feed announced \(version ?? "")")
+        updater.checkForUpdatesInBackground()
     }
 
     // MARK: Silent idle relaunch

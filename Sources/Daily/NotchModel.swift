@@ -463,6 +463,7 @@ final class NotchModel: ObservableObject {
                 } else {
                     self.popIfDue()
                 }
+                self.updates?.feedAnnounced(result.feed.appVersion)
             } catch {
                 NSLog("couldn't fetch the feed: \(error)")
                 DebugHooks.log("feed check failed: \(error)")

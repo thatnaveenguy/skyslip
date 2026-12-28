@@ -90,6 +90,12 @@ test("the feed has what every released version of the app needs", () => {
   assert.ok(!JSON.stringify(feed).includes("Internal notes"))
 })
 
+test("the feed names the app's latest release only when it knows it", () => {
+  const build = version => buildFeed([day("2026-12-01")], product.productPage, version)
+  assert.equal(build("1.0.12").appVersion, "1.0.12")
+  for (const odd of [undefined, "", "v1.0.12", "1.0", "null"]) assert.ok(!("appVersion" in build(odd)))
+})
+
 test("the RSS feed is escaped, and carries each day whole", () => {
   const days = Array.from({ length: 16 }, (_, i) => day(`2026-12-${String(16 - i).padStart(2, "0")}`))
   days[0].sections.push({ heading: "Prompts of the day", items: [prompt] })

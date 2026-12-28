@@ -17,6 +17,14 @@ on:
       - 'daily/**'
       - 'scripts/daily/**'
       - '.github/workflows/daily.yml'
+  # A release is out: publish again, with its version in latest.json, so the app
+  # notices it at its next feed check. This runs after a failed release too, and
+  # then changes nothing. Skipping it here could drop a day: a new run takes the
+  # place of one waiting in the group below, whatever it goes on to do.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 # Read-only by default; only the publish job gets write access.
@@ -42,6 +50,20 @@ jobs:
       # Plain Node, which the runner has: nothing to install.
       - name: Test the build
         run: node --test scripts/daily/build.test.mjs
+
+      # Only a published release with an appcast, which installed copies update
+      # from. If GitHub can't say, the news goes out without a version.
+      - name: Latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq 'select(any(.assets[]; .name == "appcast.xml")) | .tag_name | ltrimstr("v")')" || version=""
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Couldn't read the latest release, so latest.json doesn't name one."
+          fi
 
       - name: Check every day and build
         run: node scripts/daily/build.mjs site
