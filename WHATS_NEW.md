@@ -8,10 +8,10 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## 1.0.11
 
-- **Bookmarks.** Keep a post with its bookmark icon or ⌘D, and press B to find it again, long after its week. <!-- icon: bookmark -->
-- **Closest match first.** ⌘F looks through your bookmarks too, and the best match from any day comes first. <!-- icon: magnifyingglass -->
-- **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in your browser and the panel stays. <!-- icon: option -->
-- **Every shortcut in one place.** Press ? in the open day, or right-click for Keyboard Shortcuts. V switches List and Cards. <!-- icon: keyboard -->
+- **Save posts for later.** Click the bookmark on any post to keep it for as long as you like. Press B to see everything you've saved. <!-- icon: bookmark -->
+- **Find things faster.** Press ⌘F to search. The best match now comes first, and your saved posts are included too. <!-- icon: magnifyingglass -->
+- **Open several posts in a row.** Hold Option (⌥) while you click a post. It opens in your browser, and SkySlip stays open for the next one. <!-- icon: option -->
+- **See every shortcut.** Press ? to see all the keyboard shortcuts in one place. Try V to switch between List and Cards. <!-- icon: keyboard -->
 
 ## 1.0.9
 
