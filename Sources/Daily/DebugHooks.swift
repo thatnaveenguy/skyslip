@@ -109,6 +109,12 @@ final class DebugHooks {
             .debounce(for: .milliseconds(700), scheduler: RunLoop.main)
             .sink { [weak self] sheet in self?.capture(sheet == nil ? "whats-new-closed" : "whats-new") }
             .store(in: &cancellables)
+        model.$showsShortcutsSheet
+            .dropFirst()
+            .removeDuplicates()
+            .debounce(for: .milliseconds(700), scheduler: RunLoop.main)
+            .sink { [weak self] shown in self?.capture(shown ? "shortcuts" : "shortcuts-closed") }
+            .store(in: &cancellables)
         model.$copied
             .dropFirst()
             .sink { copied in Self.log("copied \(copied.map { "\($0.what) \"\($0.title)\"" } ?? "cleared")") }
@@ -162,6 +168,7 @@ final class DebugHooks {
             openAndCaptureMenu(submenu: click ? nil : item, at: NSPoint(x: xy[0], y: xy[1]), leftClick: click, choose: click ? item : nil)
         case "about": showAndCaptureAbout()
         case "whats-new": model.showWhatsNew()
+        case "shortcuts": model.showShortcutsSheet()
         case let seen where seen.hasPrefix("whats-new-seen:"):
             // Pretend this Mac last read the notes of this version ("none" forgets)
             let version = String(seen.dropFirst(15))
@@ -191,7 +198,7 @@ final class DebugHooks {
     private static let keyCodes: [String: (UInt16, String)] = [
         "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
         "w": (13, "w"), "s": (1, "s"), "j": (38, "j"), "k": (40, "k"), "t": (17, "t"), "esc": (53, "\u{1B}"), "return": (36, "\r"), "space": (49, " "),
-        "cmd-plus": (24, "="), "cmd-minus": (27, "-"), "cmd-f": (3, "f"), "cmd-d": (2, "d"), "b": (11, "b"),
+        "cmd-plus": (24, "="), "cmd-minus": (27, "-"), "cmd-f": (3, "f"), "cmd-d": (2, "d"), "b": (11, "b"), "v": (9, "v"), "?": (44, "?"),
         "cmd-1": (18, "1"), "cmd-2": (19, "2"), "cmd-3": (20, "3"), "cmd-4": (21, "4"), "cmd-5": (23, "5"),
         "cmd-6": (22, "6"), "cmd-7": (26, "7"), "cmd-8": (28, "8"), "cmd-9": (25, "9"),
     ]

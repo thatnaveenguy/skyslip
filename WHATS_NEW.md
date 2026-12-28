@@ -9,6 +9,7 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 - **Bookmarks.** Keep a post with its bookmark icon or ⌘D, and press B to find it again, long after its week. <!-- icon: bookmark -->
 - **Closest match first.** ⌘F looks through your bookmarks too, and the best match from any day comes first. <!-- icon: magnifyingglass -->
 - **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in your browser and the panel stays. <!-- icon: option -->
+- **Every shortcut in one place.** Press ? in the open day, or right-click for Keyboard Shortcuts. V switches List and Cards. <!-- icon: keyboard -->
 
 ## 1.0.9
 

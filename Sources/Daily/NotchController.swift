@@ -1009,13 +1009,13 @@ final class NotchController {
             // Any key, ⌘C or ⌘+ among them, puts the badges away, except
             // ⌥⌘1–⌥⌘9: they stay for the next post while the keys are held.
             if listNumber == nil || modifiers == .command { hideShortcutHints() }
-            // ⌘F: the search field, from List or Cards, over What's New too
+            // ⌘F: the search field, from List or Cards, over a sheet too
             if modifiers == .command,
                event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == 3 {
                 model.startSearch()
                 return true
             }
-            if model.isSearching, model.whatsNew == nil, model.viewMode == .list,
+            if model.isSearching, !model.isCovered, model.viewMode == .list,
                let consumed = consumeWhileSearching(event) {
                 return consumed
             }
@@ -1041,10 +1041,16 @@ final class NotchController {
             // ⌃ and ⌥ keys do nothing, but for ⌥Space, below
             let isSpace = event.keyCode == 49
             if !modifiers.isDisjoint(with: [.control, .option]), !(isSpace && modifiers.isOptionAlone) { return true }
-            // What's new sits over the day: Esc closes it, and the keys that
-            // would move the day or card under it wait until it's gone.
-            if model.whatsNew != nil {
-                if event.keyCode == 53 { model.closeWhatsNew() }
+            // ?: every shortcut, over the day, and away again
+            if ShortcutList.isQuestionMark(event.characters), model.whatsNew == nil {
+                guard !event.isARepeat else { return true }
+                if model.showsShortcutsSheet { model.closeShortcutsSheet() } else { model.showShortcutsSheet() }
+                return true
+            }
+            // What's new and the shortcuts sit over the day: Esc closes them, and
+            // the keys that would move the day or card under them wait until they're gone.
+            if model.isCovered {
+                if event.keyCode == 53 { model.closeCover() }
                 return true
             }
             switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
@@ -1053,6 +1059,10 @@ final class NotchController {
                 return true
             case "b":
                 model.showBookmarks()
+                return true
+            case "v":
+                // Held, it switches once.
+                if !event.isARepeat { model.switchToOtherView() }
                 return true
             default: break
             }
@@ -1082,8 +1092,8 @@ final class NotchController {
         guard event.type == .scrollWheel else { return false }
         let phase = Self.scrollPhase(of: event)
         let time = ProcessInfo.processInfo.systemUptime
-        if model.whatsNew != nil {
-            // Its notes scroll; nothing pages or changes the day under it.
+        if model.isCovered {
+            // What's New's notes scroll; nothing pages or changes the day under it.
             scrollPager.reset()
             return false
         }
@@ -1111,7 +1121,7 @@ final class NotchController {
     }
 
     /// A key while the search field is open. Typing goes to the field: letters
-    /// (T and B too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
+    /// (T, B, V and ? too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
     /// text selected in it, which with no Edit menu in the menu bar would
     /// otherwise do nothing. The day's keys work on the results: Esc closes the
     /// search (the next Esc closes the day), Return opens the result at the
@@ -1162,7 +1172,7 @@ final class NotchController {
     /// else hides them. The wait keeps them from flashing for ⌘C and ⌘+.
     private func updateShortcutHints(_ flags: NSEvent.ModifierFlags) {
         let held = flags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
-        guard held == .command || held == [.command, .option], model.viewMode == .list, model.whatsNew == nil else { return hideShortcutHints() }
+        guard held == .command || held == [.command, .option], model.viewMode == .list, !model.isCovered else { return hideShortcutHints() }
         guard shortcutHintTimer == nil, !model.shortcutHints.shown else { return }
         shortcutHintTimer = .once(after: ListShortcut.revealDelay) { [weak self] in
             guard let self else { return }

@@ -193,6 +193,19 @@ enum Snapshot {
             }
         }
 
+        // Keyboard Shortcuts, over both views, with ↓ for next, and in Menu Bar mode
+        let shortcutSheets: [(String, ViewMode, CardArrowKeys, Placement)] = [
+            ("9a-shortcuts-list", .list, .upForNext, .notch),
+            ("9b-shortcuts-cards", .cards, .upForNext, .notch),
+            ("9c-shortcuts-list-down-for-next", .list, .downForNext, .notch),
+            ("9d-shortcuts-menubar", .list, .upForNext, .menuBar),
+        ]
+        for (name, viewMode, arrows, placement) in shortcutSheets {
+            let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, unread: false, placement: placement, shortcutsSheet: true)
+            model.cardArrowKeys = arrows
+            guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
+        }
+
         // Dragging a story out: the one left behind in the notch, faded, and the
         // label that hangs under the pointer, drawn where the pointer might be
         // on its way to another app below the notch.
