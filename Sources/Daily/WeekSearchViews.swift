@@ -217,10 +217,14 @@ struct SearchField: NSViewRepresentable {
 /// first, or with nothing typed newest first, the bookmarks under a label for
 /// each month. They behave as the day's rows do: a click opens one, ⌘1 to ⌘9 the
 /// first nine, ↑ and ↓ step through them, ⌘C, ⌘D, drag out and right-click work on them.
+///
+/// Like the rows, it doesn't watch the model, which would go through every
+/// result on each change to it: what it reads there has to be in `key`.
 struct WeekSearchList: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
+    let key: DailyList.ContentKey
 
     private var isBookmarks: Bool { model.searchScope == .bookmarks }
     private var isNarrowed: Bool { model.searchSection != nil || !typed.isEmpty }
