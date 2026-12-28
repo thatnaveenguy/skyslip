@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: App version
-      description: Filled in for you by *Report a bug…* in the app's right-click menu. Otherwise it's in *About*.
+      description: Filled in for you by *Report a Bug* in the app's right-click menu. Otherwise it's in *About*.
     validations:
       required: true
   - type: input

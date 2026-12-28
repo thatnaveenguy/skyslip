@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sends a test command to the app, launched with DAILY_DEBUG=1 (see DebugHooks.swift).
 #   scripts/debug.sh expand|collapse|list|cards|next|prev|older|newer|today|hover|hide|menubar|notch|capture|refresh
-#   scripts/debug.sh swap-arrows   (the menu's "Natural arrow keys" toggle, which swaps ↑ and ↓ in Cards and List)
+#   scripts/debug.sh swap-arrows   (the menu's "Natural Arrow Keys" toggle, which swaps ↑ and ↓ in Cards and List)
 #   scripts/debug.sh clock:<ISO 8601>   (pretend it's this time, for the 9:00 AM release gate)
 #   scripts/debug.sh text:large|text:medium|text:small   (the menu's List Text Size)
 #   scripts/debug.sh key:up|key:down|key:left|key:right|key:t|key:esc|key:return|key:space|key:cmd-plus|key:cmd-minus|key:cmd-f|key:cmd-1 … key:cmd-9|key:cmd-d|key:b
@@ -17,6 +17,7 @@
 #   scripts/debug.sh menu@<x>,<y>[:<item>]   (right-clicks that point, from the black shape's top-left: a story's own menu)
 #   scripts/debug.sh menu-click@<x>,<y>[:<item>]   (left-clicks that point, for a menu a button opens such as "+3 more"; :<item> chooses that item with ↓ and Return)
 #   scripts/debug.sh check-updates|windows|quit
+#   scripts/debug.sh shortcuts   (the menu's Keyboard Shortcuts)
 #   scripts/debug.sh whats-new   (the menu's What's New in …)
 #   scripts/debug.sh whats-new-seen:<version>|whats-new-seen:none   (pretend this Mac last read that version's notes)
 set -eu

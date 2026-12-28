@@ -12,7 +12,7 @@ import Sparkle
 ///
 /// It never opens a window on its own: a scheduled check that has an update
 /// ready (or one Sparkle couldn't install by itself) turns the menu's
-/// "Check for updates…" into "Update to X…" instead, so it stays quiet like
+/// "Check for Updates" into "Update to X" instead, so it stays quiet like
 /// the rest of the app.
 @MainActor
 final class Updates: NSObject, ObservableObject {

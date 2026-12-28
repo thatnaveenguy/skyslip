@@ -1,7 +1,7 @@
 import AppKit
 import DailyCore
 
-/// The right-click menu's "About" and "Report a bug…".
+/// The right-click menu's "About" and "Report a Bug".
 enum AboutAndFeedback {
     /// The standard About window: icon, name, version, and links to the product
     /// page and the repo. The app has no Dock icon, so it has to bring

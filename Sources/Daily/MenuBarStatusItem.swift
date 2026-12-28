@@ -123,14 +123,13 @@ final class MenuBarStatusItem: NSObject {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        let login = makeItem("Open at login", action: #selector(toggleLoginItem))
+        let login = makeItem("Open at Login", action: #selector(toggleLoginItem))
         login.state = model.opensAtLogin ? .on : .off
         menu.addItem(login)
-        menu.addItem(makeItem(model.movePlacementTitle, action: #selector(togglePlacement)))
         let arrows = makeItem(CardArrowKeys.menuTitle, action: #selector(swapCardArrows))
         arrows.state = model.cardArrowKeys == .upForNext ? .on : .off
-        if #available(macOS 14.4, *) { arrows.subtitle = CardArrowKeys.menuSubtitle }
         menu.addItem(arrows)
+        menu.addItem(makeItem(model.movePlacementTitle, action: #selector(togglePlacement)))
         let textSize = NSMenuItem(title: TextSize.menuTitle, action: nil, keyEquivalent: "")
         let sizes = NSMenu(title: TextSize.menuTitle)
         for size in TextSize.menuOrder {
@@ -143,16 +142,23 @@ final class MenuBarStatusItem: NSObject {
         menu.addItem(textSize)
 
         menu.addItem(.separator())
-        menu.addItem(makeItem("About \(Product.name)", action: #selector(showAbout)))
-        if model.whatsNewSheet != nil {
-            menu.addItem(makeItem("What’s New in \(Product.name)…", action: #selector(showWhatsNew)))
-        }
-        if let updates = model.updates, updates.isRunning {
-            let title = updates.waiting.map { "Update to \($0)…" } ?? "Check for updates…"
+        let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
+        if let updates {
+            let title = updates.waiting.map { "Update to \($0)" } ?? "Check for Updates"
             menu.addItem(makeItem(title, action: #selector(checkForUpdates)))
         }
+        let hasNotes = model.whatsNewSheet != nil
+        if hasNotes {
+            menu.addItem(makeItem("What’s New in \(Product.name)", action: #selector(showWhatsNew)))
+        }
+        if updates != nil || hasNotes { menu.addItem(.separator()) }
+
+        menu.addItem(makeItem("About \(Product.name)", action: #selector(showAbout)))
+        if model.feed != nil {
+            menu.addItem(makeItem("Keyboard Shortcuts", action: #selector(showShortcuts)))
+        }
         if Product.repository != nil {
-            menu.addItem(makeItem("Report a bug…", action: #selector(reportBug)))
+            menu.addItem(makeItem("Report a Bug", action: #selector(reportBug)))
         }
 
         menu.addItem(.separator())
@@ -173,6 +179,7 @@ final class MenuBarStatusItem: NSObject {
         if let raw = item.representedObject as? String, let size = TextSize(rawValue: raw) { model.textSize = size }
     }
     @objc private func showAbout() { model.showAbout() }
+    @objc private func showShortcuts() { model.showShortcutsSheet() }
     @objc private func showWhatsNew() { model.showWhatsNew() }
     @objc private func checkForUpdates() { model.checkForUpdates() }
     @objc private func reportBug() { model.reportBug() }
