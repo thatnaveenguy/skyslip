@@ -10,7 +10,7 @@ struct SearchBar: View {
     @Environment(\.isSnapshot) private var isSnapshot
 
     static func placeholder(_ scope: WeekSearch.Scope) -> String {
-        scope == .bookmarks ? "Search bookmarks" : "Search the week and bookmarks"
+        scope == .bookmarks ? "Search bookmarks" : "Search the news and bookmarks"
     }
 
     var body: some View {
@@ -49,7 +49,7 @@ struct SearchBar: View {
     }
 }
 
-/// "All sections ⌄" at the field's end: a menu of the week's sections, to see
+/// "All sections ⌄" at the field's end: a menu of the feed's sections, to see
 /// only one. With one chosen it's named here, with its dot, as its bullets are.
 struct SearchSectionButton: View {
     @ObservedObject var model: NotchModel
@@ -92,7 +92,7 @@ struct SearchSectionButton: View {
     }
 }
 
-/// The menu "All sections ⌄" opens: every section of the week (or in
+/// The menu "All sections ⌄" opens: every section in the feed (or in
 /// Bookmarks, of the bookmarks) with its dot and
 /// how many items it has, the chosen one ticked. An `NSMenu`, as "+N more" on a
 /// card is (`LinksMenu`), built when it opens.
@@ -295,16 +295,14 @@ struct WeekSearchList: View {
         return groups
     }
 
-    /// "12 RESULTS", or for a section alone, only the week's, "12 RESULTS THIS
-    /// WEEK". In Bookmarks, "2 OF 8 BOOKMARKS".
+    /// "12 RESULTS", for what's typed or a section alone. In Bookmarks, "2 OF 8 BOOKMARKS".
     private var header: String {
         if isBookmarks {
             let all = model.bookmarks.all.count
             let count = results.filter { model.isBookmarked($0.card.item) }.count
             return "\(count) OF \(all) BOOKMARK\(all == 1 ? "" : "S")"
         }
-        let count = results.isEmpty ? "NO RESULTS" : results.count == 1 ? "1 RESULT" : "\(results.count) RESULTS"
-        return typed.isEmpty ? "\(count) THIS WEEK" : count
+        return results.isEmpty ? "NO RESULTS" : results.count == 1 ? "1 RESULT" : "\(results.count) RESULTS"
     }
 
     @ViewBuilder private func empty(_ text: TextSize) -> some View {
@@ -313,7 +311,7 @@ struct WeekSearchList: View {
             if isBookmarks {
                 Text(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.")
             } else {
-                Text("Nothing from the last week or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.")
+                Text("Nothing in the news or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.")
             }
         }
         .font(Theme.body(text.points(14)))
@@ -332,7 +330,7 @@ struct NoBookmarks: View {
             Text("Nothing bookmarked yet")
                 .font(Theme.body(textSize.points(16), .semibold))
                 .foregroundStyle(Theme.headline)
-            Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here after the week’s news has gone.")
+            Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here until you remove them.")
                 .font(Theme.body(textSize.points(14)))
                 .foregroundStyle(Theme.gist)
         }

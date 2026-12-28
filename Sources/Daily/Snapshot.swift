@@ -88,6 +88,7 @@ enum Snapshot {
             ("4a-list-yesterday", .expanded, .list, 0, 1, false, false, false, nil, .notch),
             ("4b-cards-oldest-day", .expanded, .cards, 0, oldest, false, false, false, nil, .notch),
             ("4b2-cards-middle-day", .expanded, .cards, 1, min(1, oldest), false, false, false, nil, .notch),
+            ("4d-list-week-back", .expanded, .list, 0, min(6, oldest), false, false, false, nil, .notch),
             ("4c-cards-oldest-waiting", .expanded, .cards, 0, oldest, false, false, false, waitingSoon, .notch),
             ("5a-menubar-peek", .peek, .cards, 0, 0, true, false, false, nil, .menuBar),
             ("5b-menubar-cards", .expanded, .cards, 0, 0, false, false, false, nil, .menuBar),
@@ -130,7 +131,7 @@ enum Snapshot {
         }
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
         let shortcuts = [(("3a10-list-shortcuts", NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
-        // ⌘F: the field just opened over the day, results from the whole week
+        // ⌘F: the field just opened over the day, results from every day
         // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
         // then only Prompts, and nothing found in them
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
@@ -234,7 +235,7 @@ enum Snapshot {
         // Bookmarks: the icon filled under the pointer and on a card, then the
         // Bookmarks view, searched, narrowed to a section, with one just removed,
         // with nothing found and with none yet; and ⌘F, with an older bookmark
-        // that matches best ahead of the week.
+        // that matches best ahead of the feed's.
         let (short, kept) = withBookmarks(feed)
         let old = kept[kept.count - 1]
         // The start of its headline, as someone would type it

@@ -1,9 +1,9 @@
 import Foundation
 
-/// ⌘F in the open day: every item of the week in the feed, and the bookmarks
-/// that have left it, filtered by what's typed, in memory, the closest match
-/// first. A week is about a hundred items, so a plain scan per keystroke is far
-/// quicker than a frame. The text to scan is made ready once per search
+/// ⌘F in the open day: every item of every day in the feed, and the
+/// bookmarks that have left it, filtered by what's typed, in memory, the closest
+/// match first. Even 30 days are only about 300 items, so it's a plain scan per
+/// keystroke. The text to scan is made ready once per search
 /// (`Index`), and nothing runs until someone types.
 public enum WeekSearch {
     /// Where a search looks.
@@ -21,7 +21,7 @@ public enum WeekSearch {
         /// The item as its own day has it: its section, colour and place in
         /// that day, for its row and for dragging it out.
         public let card: Card
-        /// Unique across the week and the bookmarks.
+        /// Unique across the feed and the bookmarks.
         public let id: String
         /// A bookmark whose day has left the feed.
         public let isOlder: Bool
@@ -103,7 +103,7 @@ public enum WeekSearch {
         }
     }
 
-    /// `Index.results`, for a single search of the week.
+    /// `Index.results`, for a single search of the feed.
     public static func results(in feed: Feed, for query: String, section: String? = nil) -> [Result]? {
         Index(feed: feed).results(for: query, section: section)
     }
@@ -119,7 +119,7 @@ public enum WeekSearch {
         public var name: String { WeekSearch.name(ofSection: heading) }
     }
 
-    /// Every section of the week, in page order. A day only has the sections it
+    /// Every section in the feed, in page order. A day only has the sections it
     /// has news for, so the order is worked out from all the days together: a
     /// section comes next once no day has another one still to come before it.
     public static func sections(in feed: Feed) -> [SectionChoice] {
@@ -137,18 +137,18 @@ public enum WeekSearch {
         }
     }
 
-    /// Every section of the bookmarks, in the week's order, then any the week
+    /// Every section of the bookmarks, in the feed's order, then any the feed
     /// doesn't have.
     public static func sections(of bookmarks: [Bookmark], in feed: Feed) -> [SectionChoice] {
         let all = Dictionary(grouping: bookmarks, by: \.section.heading)
-        let week = sections(in: feed).map(\.heading)
-        let headings = week.filter { all[$0] != nil } + all.keys.filter { !week.contains($0) }.sorted()
+        let current = sections(in: feed).map(\.heading)
+        let headings = current.filter { all[$0] != nil } + all.keys.filter { !current.contains($0) }.sorted()
         return headings.compactMap { heading in
             all[heading].map { SectionChoice(heading: heading, mark: $0[0].section.mark, count: $0.count) }
         }
     }
 
-    /// A section's name where it stands for the whole week: "Prompts of the
+    /// A section's name where it stands for every day: "Prompts of the
     /// day" is "Prompts".
     public static func name(ofSection heading: String) -> String {
         let daily = " of the day"
