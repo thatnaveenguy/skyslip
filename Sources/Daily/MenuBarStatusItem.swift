@@ -87,14 +87,16 @@ final class MenuBarStatusItem: NSObject {
     var isPlaced: Bool { anchorRect() != nil }
 
     /// Screen rectangle of the status item button and its display, for anchoring
-    /// the popover. Nil until the icon is on its screen (`isPlaced`).
+    /// the popover. Nil until the icon is in the menu bar (`isPlaced`).
     func anchorRect() -> (rect: NSRect, screen: NSScreen)? {
         guard let button = statusItem?.button,
               let window = button.window,
               let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         else { return nil }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-        guard rect.intersects(screen.frame) else { return nil }
+        // In the screen's top half, not merely on screen: on its way up from below,
+        // the icon can already overlap the bottom edge.
+        guard rect.intersects(screen.frame), rect.midY > screen.frame.midY else { return nil }
         return (rect, screen)
     }
 
