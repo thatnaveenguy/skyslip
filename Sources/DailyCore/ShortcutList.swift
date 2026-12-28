@@ -46,7 +46,7 @@ public enum ShortcutList {
                 Row(title: "Day before or after", keys: [.key("←"), .key("→")]),
                 Row(title: "Back to today", keys: [.key("T")]),
                 Row(title: "Switch List and Cards", keys: [.key("V")]),
-                Row(title: "Search the week", keys: [.key("⌘F")]),
+                Row(title: "Search the news", keys: [.key("⌘F")]),
                 Row(title: "Show bookmarks", keys: [.key("B")]),
                 Row(title: "Close", keys: [.key("esc")]),
             ]),
