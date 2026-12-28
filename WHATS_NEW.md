@@ -6,7 +6,7 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
-- **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in the background and the panel stays. <!-- icon: option -->
+- **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in your browser and the panel stays. <!-- icon: option -->
 
 ## 1.0.9
 

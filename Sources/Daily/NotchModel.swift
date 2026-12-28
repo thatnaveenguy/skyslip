@@ -252,6 +252,8 @@ final class NotchModel: ObservableObject {
     /// Called just before `state` mutates to a different mode so NotchController
     /// can grow the panel before SwiftUI starts animating the new mode.
     var willChangeMode: ((NotchState) -> Void)?
+    /// Called just before a post opens behind the open panel (⌥ held).
+    var willOpenInBackground: ((URL) -> Void)?
     /// Set once at launch; nil in snapshots.
     var updates: Updates?
 
@@ -1049,6 +1051,7 @@ final class NotchModel: ObservableObject {
                 if inBackground {
                     let configuration = NSWorkspace.OpenConfiguration()
                     configuration.activates = false
+                    willOpenInBackground?(url)
                     NSWorkspace.shared.open(url, configuration: configuration)
                 } else {
                     NSWorkspace.shared.open(url)

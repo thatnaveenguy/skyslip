@@ -84,6 +84,9 @@ final class NotchController {
     private var screen: NSScreen?
     private var localInputMonitor: Any?
     private var outsideClickMonitors: [Any] = []
+    /// Set for a few seconds after an ⌥-open (`keepKeysWhileOpening`).
+    private var browserObserver: NSObjectProtocol?
+    private var browserObserverTimer: Timer?
     private var mouseMoveMonitors: [Any] = []
     private var cancellables: Set<AnyCancellable> = []
     private var scrollPager = ScrollPager()
@@ -152,6 +155,7 @@ final class NotchController {
         }
         // No mouse-moved events come during a drag: the drag says where it is.
         model.dragOutMoved = { [weak self] point in self?.passClicksOutsideShape(at: point) }
+        model.willOpenInBackground = { [weak self] url in self?.keepKeysWhileOpening(url) }
         model.willChangeMode = { [weak self] next in self?.growPanelBeforeModeChange(to: next) }
         model.hideBeforePlacementChange = { [weak self] change in
             guard let self else { return change() }
@@ -759,6 +763,44 @@ final class NotchController {
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
+    /// Some browsers (Brave, for one) come to the front for a link even when
+    /// asked to open it in the background, and take the keyboard with them:
+    /// the next ⌥Space or Esc would go to the browser. If the browser comes
+    /// forward for this post, the panel takes the keys back, once. It listens
+    /// for a few seconds after an ⌥-open, and not at all otherwise.
+    private func keepKeysWhileOpening(_ url: URL) {
+        stopKeepingKeys()
+        guard let browser = NSWorkspace.shared.urlForApplication(toOpen: url)?.standardizedFileURL else { return }
+        browserObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleURL?.standardizedFileURL == browser else { return }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.stopKeepingKeys()
+                // A click in the browser has closed the panel by now.
+                guard self.model.mode == .expanded else { return }
+                self.panel.makeKey()
+                // ⌘ may still be held for the next ⌥⌘1–⌥⌘9: its badges went with the keys.
+                self.updateShortcutHints(NSEvent.modifierFlags)
+                if self.debugHooks != nil { DebugHooks.log("browser came forward; panel takes the keys back, key=\(self.panel.isKeyWindow)") }
+            }
+        }
+        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopKeepingKeys() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        browserObserverTimer = timer
+    }
+
+    private func stopKeepingKeys() {
+        browserObserverTimer?.invalidate()
+        browserObserverTimer = nil
+        if let browserObserver { NSWorkspace.shared.notificationCenter.removeObserver(browserObserver) }
+        browserObserver = nil
     }
 
     private func installLocalInputMonitor() {
