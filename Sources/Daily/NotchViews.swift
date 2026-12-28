@@ -535,6 +535,8 @@ struct DailyList: View {
                 SearchBar(model: model).id(model.searchScope)
             }
             scrolled
+                // Over the scroller, not in it: what scrolls is only as tall as its rows
+                .overlay { if model.hasNothingBookmarked { NoBookmarks(textSize: model.textSize) } }
         }
     }
 
