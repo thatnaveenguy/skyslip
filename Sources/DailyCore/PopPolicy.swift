@@ -29,8 +29,6 @@ public struct ReleaseSnapshot: Equatable, Sendable {
     public let visible: Feed?
     /// The earliest upcoming 9:00 AM local release among held days, if any.
     public let nextRelease: Date?
-    /// The earliest held day waiting for its 9:00 AM release, if any.
-    public let heldDay: Feed.Day?
     /// Non-nil when the latest visible day is earlier than the reader's local today.
     public let waitingStatus: WaitingStatus?
 }
@@ -114,7 +112,7 @@ public enum PopPolicy {
         let status = visible.flatMap {
             waitingStatus(visibleLatest: $0.latest.date, heldDay: earliestHeld?.date, at: now, calendar: calendar)
         }
-        return ReleaseSnapshot(visible: visible, nextRelease: nextRelease, heldDay: earliestHeld, waitingStatus: status)
+        return ReleaseSnapshot(visible: visible, nextRelease: nextRelease, waitingStatus: status)
     }
 
     /// Non-nil when the newest visible edition is older than the reader's local
@@ -141,15 +139,8 @@ public enum PopPolicy {
             return (now.addingTimeInterval(regularPollInterval), false)
         }
 
-        let comps = calendar.dateComponents([.year, .month, .day], from: now)
-        let start = calendar.date(from: DateComponents(
-            year: comps.year, month: comps.month, day: comps.day,
-            hour: morningPollStartHour, minute: morningPollStartMinute, second: 0
-        ))
-        let catchup = calendar.date(from: DateComponents(
-            year: comps.year, month: comps.month, day: comps.day,
-            hour: morningPollStartHour, minute: morningCatchupMinute, second: 0
-        ))
+        let start = calendar.date(bySettingHour: morningPollStartHour, minute: morningPollStartMinute, second: 0, of: now)
+        let catchup = calendar.date(bySettingHour: morningPollStartHour, minute: morningCatchupMinute, second: 0, of: now)
 
         if let start, now >= start {
             return (now.addingTimeInterval(waitingPollInterval), true)

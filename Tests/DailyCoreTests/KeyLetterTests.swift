@@ -3,9 +3,10 @@ import XCTest
 
 final class KeyLetterTests: XCTestCase {
     func testOtherAlphabetsGoByPosition() {
-        // Russian: the keys that type a, z, x, c, v and t on a US keyboard
+        // Russian: the keys that type a, z, x, c, v, t, d and b on a US keyboard
         let russian: [(UInt16, String, String)] = [
             (0, "ф", "a"), (6, "я", "z"), (7, "ч", "x"), (8, "с", "c"), (9, "м", "v"), (17, "е", "t"),
+            (2, "в", "d"), (11, "и", "b"),
         ]
         for (keyCode, typed, letter) in russian {
             XCTAssertEqual(KeyLetter.letter(keyCode: keyCode, characters: typed), letter)
