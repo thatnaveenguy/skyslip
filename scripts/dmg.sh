@@ -39,7 +39,6 @@ ln -s /Applications "$STAGE/Applications"
 
 # UDZO is a compressed, read-only image. hdiutil on CI runners now and then
 # fails with "Resource busy", so try a few times.
-rm -f "$OUT"
 tries=0
 until hdiutil create -quiet -volname "$NAME" -srcfolder "$STAGE" -format UDZO -ov "$OUT"; do
     tries=$((tries + 1))

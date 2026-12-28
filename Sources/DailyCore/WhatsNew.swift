@@ -83,7 +83,7 @@ public struct WhatsNew: Equatable, Sendable {
         }
         if let current, !current.items.isEmpty { releases.append(current) }
         let named = releases.compactMap { Version($0.version) }
-        guard named == named.sorted(by: >), Set(named).count == named.count else {
+        guard zip(named, named.dropFirst()).allSatisfy({ $0 > $1 }) else {
             throw ParseError(line: 0, reason: "versions must be newest first, each once")
         }
         if let next = releases.firstIndex(where: { $0.version == nextHeading }), next != 0 {
@@ -180,7 +180,7 @@ public struct WhatsNew: Equatable, Sendable {
 }
 
 /// A `MAJOR.MINOR.PATCH` version, compared part by part, so 0.2.10 comes after 0.2.9.
-public struct Version: Comparable, Hashable, Sendable {
+public struct Version: Comparable, Sendable {
     public var parts: [Int]
 
     public init?(_ string: String) {
@@ -197,10 +197,4 @@ public struct Version: Comparable, Hashable, Sendable {
     }
 
     public static func == (lhs: Version, rhs: Version) -> Bool { !(lhs < rhs) && !(rhs < lhs) }
-
-    public func hash(into hasher: inout Hasher) {
-        var trimmed = parts
-        while trimmed.last == 0 { trimmed.removeLast() }
-        hasher.combine(trimmed)
-    }
 }

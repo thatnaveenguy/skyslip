@@ -1,8 +1,8 @@
 import Foundation
 import os
 
-/// Formats a `YYYY-MM-DD` day the way the blog does: as a calendar day, the
-/// same everywhere (read at noon UTC), in British English.
+/// Formats a `YYYY-MM-DD` day as a calendar day, the same everywhere (read at
+/// noon UTC), in British English.
 public enum DayFormat {
     private final class Formatters {
         let parser: DateFormatter
@@ -53,4 +53,8 @@ public enum DayFormat {
     public static func dayMonth(_ day: String) -> String { format(day, \.dayMonth) }
     /// "Sat 28 Nov": a search result's day, small on its row.
     public static func short(_ day: String) -> String { "\(weekdayShort(day)) \(format(day, \.dayMonthShort))" }
+    /// The same, with the year when it isn't `today`'s: "Sun 28 Dec 2025".
+    public static func short(_ day: String, asOf today: String) -> String {
+        day.prefix(4) == today.prefix(4) ? short(day) : "\(short(day)) \(day.prefix(4))"
+    }
 }

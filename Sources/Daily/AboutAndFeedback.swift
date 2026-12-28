@@ -1,7 +1,7 @@
 import AppKit
 import DailyCore
 
-/// The right-click menu's "About" and "Report a bug…".
+/// The right-click menu's "About" and "Report a Bug".
 enum AboutAndFeedback {
     /// The standard About window: icon, name, version, and links to the product
     /// page and the repo. The app has no Dock icon, so it has to bring
@@ -44,9 +44,9 @@ enum AboutAndFeedback {
             .paragraphStyle: paragraph,
         ]
         let text = NSMutableAttributedString()
-        for (index, (title, url)) in links.enumerated() {
+        for (title, url) in links {
             guard let url else { continue }
-            if index > 0, text.length > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: base)) }
+            if text.length > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: base)) }
             var attributes = base
             attributes[.link] = url
             text.append(NSAttributedString(string: title, attributes: attributes))
