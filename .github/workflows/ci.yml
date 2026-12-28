@@ -1,10 +1,10 @@
 name: CI
 
+# Everything a release checks, without releasing. Only runs by hand, on any
+# branch: GitHub's macOS runners are scarce, so pull requests don't use them.
+# Test on a Mac before merging; release.yml runs these checks on a merge to
+# main, before it publishes anything.
 on:
-  pull_request:
-    # A day of news doesn't change the app: daily.yml checks it, in seconds.
-    paths-ignore:
-      - 'daily/**'
   workflow_dispatch:
 
 # Nothing here needs to write to the repo.
@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A newer push to the same PR makes the older run pointless.
+  # A newer run on the same branch makes the older one pointless.
   cancel-in-progress: true
 
 jobs:
@@ -43,46 +43,8 @@ jobs:
       - name: Build and test
         run: swift test
 
-      - name: Check the version script
-        run: |
-          test "$(printf '' | scripts/next-version.sh next patch)" = 0.1.0
-          test "$(printf 'v0.1.9\nv0.1.10\n' | scripts/next-version.sh next patch)" = 0.1.11
-          test "$(printf 'v0.9.4\n' | scripts/next-version.sh next minor)" = 0.10.0
-          test "$(printf 'v0.9.4\n' | scripts/next-version.sh next major)" = 1.0.0
-          test "$(echo 'Add a pane [minor] (#3)' | scripts/next-version.sh bump)" = minor
-          # A marker counts in a commit's title or a merged PR's, not in a description.
-          WORK="$RUNNER_TEMP/next-version"
-          mkdir -p "$WORK/scripts" && cp scripts/next-version.sh "$WORK/scripts/"
-          git init -q "$WORK"
-          commit() { git -C "$WORK" -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty "$@"; }
-          commit -m 'First'
-          git -C "$WORK" tag v0.9.4
-          commit -m 'Merge pull request #1 from a/b' -m 'Fix a typo' -m 'Not a [major] change'
-          commit -m 'Tidy up' -m 'Not a [major] change either'
-          test "$("$WORK/scripts/next-version.sh")" = 0.9.5
-          commit -m 'Merge pull request #2 from a/c' -m 'Add a pane [minor]'
-          test "$("$WORK/scripts/next-version.sh")" = 0.10.0
-
-      - name: Check WHATS_NEW.md is stamped for a release
-        # A PR into main releases what's under "## Next": stamp it with its
-        # version first (scripts/whats-new.sh stamp on dev).
-        if: github.base_ref == 'main'
-        run: scripts/whats-new.sh check
-
-      - name: Check the What's new script
-        run: |
-          WORK="$RUNNER_TEMP/whats-new"
-          mkdir -p "$WORK"
-          printf '# x\n\n## Next\n\n- **A.** b. <!-- icon: star -->\n\n## 0.1.0\n\n- **C.** d.\n' > "$WORK/WHATS_NEW.md"
-          mkdir -p "$WORK/scripts" && cp scripts/whats-new.sh scripts/next-version.sh "$WORK/scripts/"
-          if "$WORK/scripts/whats-new.sh" check; then
-            echo "::error::whats-new.sh check passed with lines under ## Next."
-            exit 1
-          fi
-          "$WORK/scripts/whats-new.sh" stamp 0.2.0
-          "$WORK/scripts/whats-new.sh" check
-          test "$("$WORK/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
-          test "$("$WORK/scripts/whats-new.sh" notes 0.1.0)" = '- **C.** d.'
+      - name: Check the version and What's new scripts
+        run: scripts/check-scripts.sh
 
       - name: Bundle the app
         # The same universal, ad-hoc signed build a release makes.
@@ -108,42 +70,22 @@ jobs:
           # What's New reads its notes from the bundle.
           cmp WHATS_NEW.md "$APP/Contents/Resources/WHATS_NEW.md"
 
-      - name: Check the appcast
-        # With a throwaway key, the way a release signs its zip: the appcast is
-        # valid XML and its signature checks out.
+      - name: Check the install script and appcast
+        # With a throwaway key, made and checked the way a release does it.
         run: |
           APP="build/$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" Support/Info.plist).app"
-          WORK="$RUNNER_TEMP/appcast"
+          WORK="$RUNNER_TEMP/release"
           mkdir -p "$WORK"
           ditto -c -k --keepParent "$APP" "$WORK/test.zip"
-          openssl genpkey -algorithm ed25519 -out "$WORK/key.pem"
-          KEY="$(openssl pkey -in "$WORK/key.pem" -outform DER | tail -c 32 | base64)"
-          SPARKLE_PRIVATE_KEY="$KEY" scripts/appcast.sh "$WORK/test.zip" 0.0.0 "$GITHUB_RUN_NUMBER" > "$WORK/appcast.xml"
-          xmllint --noout "$WORK/appcast.xml"
-          # A version with notes carries them, as Markdown, and is still valid XML.
-          NOTED="$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' WHATS_NEW.md | head -n 1)"
-          SPARKLE_PRIVATE_KEY="$KEY" scripts/appcast.sh "$WORK/test.zip" "$NOTED" "$GITHUB_RUN_NUMBER" > "$WORK/noted.xml"
-          xmllint --noout "$WORK/noted.xml"
-          grep -Fq '<description sparkle:format="markdown">' "$WORK/noted.xml"
-          SIGNATURE="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$WORK/appcast.xml")"
-          printf '%s' "$KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --verify "$WORK/test.zip" "$SIGNATURE" --ed-key-file -
-
-      - name: Check the install script
-        # The way a release writes it: valid sh, every placeholder filled in,
-        # and the checksum it checks the download against is the zip's. No
-        # variable runs straight into a non-ASCII character ("$VERSION…"): in
-        # a UTF-8 locale macOS sh reads that character as part of the name,
-        # and set -u stops the script on an "unbound variable". Write ${VERSION}.
-        run: |
-          WORK="$RUNNER_TEMP/appcast"
           scripts/install-script.sh "$WORK/test.zip" 0.0.0 > "$WORK/install.sh"
-          sh -n "$WORK/install.sh"
-          perl -ne 'if (/\$[A-Za-z_]\w*[^\x00-\x7f]/) { print "$ARGV:$.: $_"; $bad = 1 } END { exit $bad }' "$WORK/install.sh"
-          if grep -n '@[A-Z_]*@' "$WORK/install.sh"; then
-            echo "::error::install.sh has a placeholder that wasn't filled in."
-            exit 1
-          fi
-          grep -q "ZIP_SHA256='$(shasum -a 256 "$WORK/test.zip" | cut -d ' ' -f 1)'" "$WORK/install.sh"
+          openssl genpkey -algorithm ed25519 -out "$WORK/key.pem"
+          SPARKLE_PRIVATE_KEY="$(openssl pkey -in "$WORK/key.pem" -outform DER | tail -c 32 | base64)"
+          export SPARKLE_PRIVATE_KEY
+          # A version with notes, so the appcast carries them, as Markdown.
+          NOTED="$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' WHATS_NEW.md | head -n 1)"
+          scripts/appcast.sh "$WORK/test.zip" "$NOTED" "$GITHUB_RUN_NUMBER" > "$WORK/appcast.xml"
+          grep -Fq '<description sparkle:format="markdown">' "$WORK/appcast.xml"
+          scripts/check-release-files.sh "$WORK/test.zip" "$WORK/install.sh" "$WORK/appcast.xml"
 
       - name: Pack and check the disk image
         # Mounts the image and checks the app inside, as a release does.

@@ -137,8 +137,10 @@ Before opening the release PR (`dev` into `main`), stamp the lines with the vers
 scripts/whats-new.sh stamp   # "## Next" becomes "## <next version>", from scripts/next-version.sh
 ```
 
-CI fails a PR into `main` while `## Next` has lines. The release puts the version's lines at the top of its notes and in the appcast, which *Check for updates…* shows. If a release ever goes out unstamped, it stamps its own build and warns. `scripts/whats-new.sh notes <version>` prints a version's lines as they go to GitHub.
+`scripts/whats-new.sh check` fails while `## Next` has lines; run it before the release PR, as nothing on GitHub does. The release puts the version's lines at the top of its notes and in the appcast, which *Check for updates…* shows. If a release ever goes out unstamped, it stamps its own build and warns. `scripts/whats-new.sh notes <version>` prints a version's lines as they go to GitHub.
 
 ## Releases
+
+Pull requests run no app checks on GitHub, so test on a Mac before merging. The checks run on a merge to `main`, and a failure stops the release.
 
 Every merge to `main` that touches what ships (`Sources/`, `Support/`, `Package.swift`, `Package.resolved`, `WHATS_NEW.md`, or the packaging scripts) publishes a new GitHub Release with a universal `SkySlip.app`, as a disk image and a zip, plus `install.sh` for the Terminal install (`curl -fsSL …/releases/latest/download/install.sh | sh`). Patch bumps by default; put `[minor]` or `[major]` in the PR title for bigger bumps. Releases are ad-hoc signed until Developer ID secrets are added. See [docs/RELEASING.md](docs/RELEASING.md).

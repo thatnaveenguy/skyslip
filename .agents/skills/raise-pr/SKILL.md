@@ -7,7 +7,8 @@ description: Checklist for opening, updating and finishing a SkySlip pull reques
 
 ## Before opening it
 
-- `swift test` passes and `scripts/bundle.sh` builds and signs the app.
+- `swift test` passes and `scripts/bundle.sh` builds and signs the app, on a Mac. GitHub doesn't check pull requests: it first builds the app on a merge to `main`, as it releases. If you couldn't run them, say so at the top of the PR. Don't start the CI workflow by hand unless I ask.
+- If you changed `scripts/next-version.sh` or `scripts/whats-new.sh`, `scripts/check-scripts.sh` passes.
 - For anything visible, render every state with `.build/debug/Daily --snapshot <dir>` and look at the PNGs. For behaviour, follow the `verify-behaviour` skill.
 
 ## The PR
