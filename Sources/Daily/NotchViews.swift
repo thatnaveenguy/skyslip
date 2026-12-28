@@ -140,6 +140,10 @@ struct NotchMenu: View {
         }
         if updates != nil || hasNotes { Divider() }
         Button("About \(Product.name)") { model.showAbout() }
+        if model.feed != nil {
+            Button("Keyboard Shortcuts") { model.showShortcutsSheet() }
+                .keyboardShortcut("?", modifiers: [])
+        }
         if Product.repository != nil {
             Button("Report a Bug") { model.reportBug() }
         }
@@ -330,8 +334,13 @@ struct ExpandedView: View {
                     WhatsNewLayer(model: model, sheet: sheet)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
+                if model.showsShortcutsSheet {
+                    ShortcutsLayer(model: model)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                }
             }
             .animation(.easeOut(duration: 0.2), value: model.whatsNew)
+            .animation(.easeOut(duration: 0.2), value: model.showsShortcutsSheet)
         }
         .id(day.date)
         .transition(.opacity)
@@ -1572,11 +1581,7 @@ struct KeyHint: View {
     }
 
     private func key(_ symbol: String, _ enabled: Bool) -> some View {
-        Text(symbol)
-            .font(Theme.heading(11, .regular))
-            .padding(.horizontal, 3)
-            .frame(minWidth: 18, minHeight: 18)
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border))
+        KeyCap(symbol: symbol)
             .opacity(enabled ? 1 : Self.dimmed)
     }
 }

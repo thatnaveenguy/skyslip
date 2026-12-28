@@ -92,6 +92,11 @@ final class NotchModel: ObservableObject {
         CFRunLoopAddObserver(CFRunLoopGetMain(), drawn, .commonModes)
     }
 
+    /// V: from List to Cards, or back.
+    func switchToOtherView() {
+        switchView(to: (preparedView ?? viewMode) == .list ? .cards : .list)
+    }
+
     private func finishSwitch(to view: ViewMode) {
         guard preparedView == view else { return }
         DebugHooks.log("view \(view), built")
@@ -250,12 +255,26 @@ final class NotchModel: ObservableObject {
     /// What's new, open over the day from the right-click menu. Only while the
     /// panel is pulled down: anything that closes the panel closes it too.
     @Published private(set) var whatsNew: WhatsNew.Sheet? {
-        // The notes cover the List: no row under them is hovered.
         didSet {
             guard (oldValue == nil) != (whatsNew == nil) else { return }
-            updateHoveredItem()
-            if whatsNew != nil { showShortcutHints(false) }
+            coverChanged()
         }
+    }
+    /// The Keyboard Shortcuts sheet, open over the day from ? or the right-click
+    /// menu. Closes with the panel, as What's new does.
+    @Published private(set) var showsShortcutsSheet = false {
+        didSet {
+            guard oldValue != showsShortcutsSheet else { return }
+            coverChanged()
+        }
+    }
+    /// A sheet (What's new or Keyboard Shortcuts) covers the day: its keys and
+    /// swipes wait, and no row under it is hovered.
+    var isCovered: Bool { whatsNew != nil || showsShortcutsSheet }
+
+    private func coverChanged() {
+        updateHoveredItem()
+        if isCovered { showShortcutHints(false) }
     }
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
@@ -494,6 +513,7 @@ final class NotchModel: ObservableObject {
         closeSheet()
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
+        closeShortcutsSheet()
         whatsNew = sheet
         DebugHooks.log("whatsNew open \"\(sheet.heading)\" versions=\(sheet.releases.map(\.version).joined(separator: ",")) items=\(sheet.releases.reduce(0) { $0 + $1.items.count }) more=\(sheet.more)")
     }
@@ -503,6 +523,30 @@ final class NotchModel: ObservableObject {
         guard whatsNew != nil else { return }
         whatsNew = nil
         DebugHooks.log("whatsNew closed")
+    }
+
+    /// "Keyboard Shortcuts" and ?: pulls the panel down if it isn't already,
+    /// with the sheet over the day.
+    func showShortcutsSheet() {
+        closeSheet()
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return }
+        closeWhatsNew()
+        showsShortcutsSheet = true
+        DebugHooks.log("shortcutsSheet open")
+    }
+
+    /// ×, Esc, ? again, or a click beside it.
+    func closeShortcutsSheet() {
+        guard showsShortcutsSheet else { return }
+        showsShortcutsSheet = false
+        DebugHooks.log("shortcutsSheet closed")
+    }
+
+    /// Whichever sheet covers the day: back to the day as it was.
+    func closeCover() {
+        closeWhatsNew()
+        closeShortcutsSheet()
     }
 
     // MARK: What people do
@@ -529,7 +573,7 @@ final class NotchModel: ObservableObject {
     /// Shows or hides List's ⌘1–⌘9 badges. They show only over the List,
     /// with nothing covering it.
     func showShortcutHints(_ shown: Bool) {
-        let shown = shown && mode == .expanded && viewMode == .list && whatsNew == nil
+        let shown = shown && mode == .expanded && viewMode == .list && !isCovered
         guard shortcutHints.shown != shown else { return }
         shortcutHints.shown = shown
         DebugHooks.log("shortcutHints \(shown)")
@@ -539,7 +583,7 @@ final class NotchModel: ObservableObject {
     /// would. With ⌥ too (`keepingPanel`), the panel and the badges stay. False
     /// when the List isn't showing.
     func openListItem(number: Int, keepingPanel: Bool) -> Bool {
-        guard mode == .expanded, viewMode == .list, whatsNew == nil else { return false }
+        guard mode == .expanded, viewMode == .list, !isCovered else { return false }
         if !keepingPanel { showShortcutHints(false) }
         if let results = searchResults {
             guard results.indices.contains(number - 1) else { return true }
@@ -557,7 +601,7 @@ final class NotchModel: ObservableObject {
     /// moves Cards a card (`ListKeyScroll`). Animated unless it's a held key's
     /// repeat or Reduce Motion is on.
     func stepList(_ move: ScrollPager.Move, animated: Bool) {
-        guard viewMode == .list, whatsNew == nil, let scroll = listScrollView, let document = scroll.documentView else { return }
+        guard viewMode == .list, !isCovered, let scroll = listScrollView, let document = scroll.documentView else { return }
         let clip = scroll.contentView
         let viewport = clip.bounds.height
         let maxOffset = max(0, document.frame.height - viewport)
@@ -731,7 +775,7 @@ final class NotchModel: ObservableObject {
     /// Space in Cards: opens the card in front, as a click on it does. List
     /// has no card in front, and ⌘1–⌘9 open its items.
     func openCardForKeyboard(keepingPanel: Bool) {
-        guard mode == .expanded, viewMode == .cards, whatsNew == nil, state.cards.indices.contains(state.cardIndex) else { return }
+        guard mode == .expanded, viewMode == .cards, !isCovered, state.cards.indices.contains(state.cardIndex) else { return }
         DebugHooks.log("space opens card \(state.cardIndex + 1)")
         open(state.cards[state.cardIndex].item.url, keepingPanel: keepingPanel)
     }
@@ -746,9 +790,9 @@ final class NotchModel: ObservableObject {
     }
 
     /// What ⌘C and ⌘D work on: the List item under the pointer, or the card in
-    /// front. Nothing under the notes of What's New, which cover the day.
+    /// front. Nothing under a sheet that covers the day.
     private var keyboardItem: Feed.Item? {
-        guard mode == .expanded, whatsNew == nil else { return nil }
+        guard mode == .expanded, !isCovered else { return nil }
         if viewMode == .cards {
             return state.cards.indices.contains(state.cardIndex) ? state.cards[state.cardIndex].item : nil
         }
@@ -905,7 +949,7 @@ final class NotchModel: ObservableObject {
         guard feed != nil else { return }
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
-        closeWhatsNew()
+        closeCover()
         closeSheet()
         if viewMode != .list { switchView(to: .list) }
         if !isSearching {
@@ -982,7 +1026,7 @@ final class NotchModel: ObservableObject {
     /// Return while searching: the result at the top of the List, where ↑ and ↓
     /// bring them, as a click on it would.
     func openSearchResultForKeyboard(keepingPanel: Bool) {
-        guard mode == .expanded, viewMode == .list, whatsNew == nil, let results = searchResults, !results.isEmpty else { return }
+        guard mode == .expanded, viewMode == .list, !isCovered, let results = searchResults, !results.isEmpty else { return }
         let offset = (listScrollTarget ?? listScrollView?.contentView.bounds.origin.y) ?? 0
         let top = results.enumerated()
             .compactMap { index, result in listItemFrames[result.card.item.title].map { (index, $0) } }
@@ -1051,8 +1095,8 @@ final class NotchModel: ObservableObject {
         // it: following it there redrew the panel, and with it the open menu,
         // on every row crossed. The hover catches up when the menu closes.
         guard !isMenuOpen else { return }
-        // Under What's New the rows are covered: none is hovered, until it closes.
-        let hit = whatsNew != nil ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
+        // Under What's New or the shortcuts the rows are covered: none is hovered, until they close.
+        let hit = isCovered ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
         if hit != hoveredItem { hoveredItem = hit }
     }
 
@@ -1157,7 +1201,7 @@ final class NotchModel: ObservableObject {
             isHiddenSettled = false
         }
         state = next
-        if state.mode != .expanded, whatsNew != nil { closeWhatsNew() }
+        if state.mode != .expanded { closeCover() }
         if state.phase != before {
             DebugHooks.log("phase \(before) -> \(state.phase) (mode=\(state.mode)) from \(caller)")
         }
@@ -1220,6 +1264,7 @@ final class NotchModel: ObservableObject {
         textSize: TextSize = .default,
         textSizeLimit: TextSize.Limit? = nil,
         whatsNew: WhatsNew.Sheet? = nil,
+        shortcutsSheet: Bool = false,
         shortcutHints: Bool = false,
         search: String? = nil,
         searchSection: String? = nil,
@@ -1248,6 +1293,7 @@ final class NotchModel: ObservableObject {
             model.draggedItem = model.cards[draggedCard].item
         }
         if let whatsNew { model.whatsNew = whatsNew }
+        model.showsShortcutsSheet = shortcutsSheet
         if let search {
             model.isSearching = true
             model.searchQuery = search

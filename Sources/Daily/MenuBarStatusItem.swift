@@ -154,6 +154,9 @@ final class MenuBarStatusItem: NSObject {
         if updates != nil || hasNotes { menu.addItem(.separator()) }
 
         menu.addItem(makeItem("About \(Product.name)", action: #selector(showAbout)))
+        if model.feed != nil {
+            menu.addItem(makeItem("Keyboard Shortcuts", action: #selector(showShortcuts)))
+        }
         if Product.repository != nil {
             menu.addItem(makeItem("Report a Bug", action: #selector(reportBug)))
         }
@@ -176,6 +179,7 @@ final class MenuBarStatusItem: NSObject {
         if let raw = item.representedObject as? String, let size = TextSize(rawValue: raw) { model.textSize = size }
     }
     @objc private func showAbout() { model.showAbout() }
+    @objc private func showShortcuts() { model.showShortcutsSheet() }
     @objc private func showWhatsNew() { model.showWhatsNew() }
     @objc private func checkForUpdates() { model.checkForUpdates() }
     @objc private func reportBug() { model.reportBug() }
