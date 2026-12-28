@@ -19,9 +19,9 @@ import DailyCore
 /// that point instead, for a menu a button opens (a card's "+3 more"), and
 /// with `:<item>` chooses that item: it presses ↓ down to it and Return, as
 /// a person can. `about` opens the About window and captures it.
-/// `bug-url` logs the link *Report a bug…* would open, without opening it.
+/// `bug-url` logs the link *Report a Bug* would open, without opening it.
 ///
-/// `check-updates` is the menu's "Check for updates…", and captures Sparkle's
+/// `check-updates` is the menu's "Check for Updates", and captures Sparkle's
 /// windows every 3 seconds for 30 seconds (its alerts are modal, and block
 /// commands until they close). `windows` captures every
 /// other window the app has open, such as Sparkle's. `quit` quits the way the

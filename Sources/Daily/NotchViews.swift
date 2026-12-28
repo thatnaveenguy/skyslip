@@ -114,57 +114,51 @@ struct NotchMenu: View {
     @ObservedObject var model: NotchModel
 
     var body: some View {
-        Toggle("Open at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
-        Button(model.movePlacementTitle) {
-            model.setPlacement(model.placement == .menuBar ? .notch : .menuBar)
-        }
-        NaturalArrowKeysToggle(model: model)
-        TextSizePicker(model: model)
-        Divider()
         // ⌘F, shown here so it can be found: the menu's own copy of the key
         // only works while the menu is open.
         if model.feed != nil {
-            Button("Search the Week…") { model.searchTheWeek() }
+            Button("Search the Week") { model.searchTheWeek() }
                 .keyboardShortcut("f")
             Button("Bookmarks") { model.showBookmarks() }
                 .keyboardShortcut("b", modifiers: [])
             Divider()
         }
-        Button("About \(Product.name)") { model.showAbout() }
-        if model.whatsNewSheet != nil {
-            Button("What’s New in \(Product.name)…") { model.showWhatsNew() }
+        Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
+        NaturalArrowKeysToggle(model: model)
+        Button(model.movePlacementTitle) {
+            model.setPlacement(model.placement == .menuBar ? .notch : .menuBar)
         }
-        if let updates = model.updates, updates.isRunning {
+        TextSizePicker(model: model)
+        Divider()
+        let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
+        let hasNotes = model.whatsNewSheet != nil
+        if let updates {
             UpdatesMenuItem(model: model, updates: updates)
         }
+        if hasNotes {
+            Button("What’s New in \(Product.name)") { model.showWhatsNew() }
+        }
+        if updates != nil || hasNotes { Divider() }
+        Button("About \(Product.name)") { model.showAbout() }
         if Product.repository != nil {
-            Button("Report a bug…") { model.reportBug() }
+            Button("Report a Bug") { model.reportBug() }
         }
         Divider()
         Button("Quit \(Product.name)") { NSApp.terminate(nil) }
     }
 }
 
-/// "Natural arrow keys", ticked by default: ↑ shows what's next in Cards and
+/// "Natural Arrow Keys", ticked by default: ↑ shows what's next in Cards and
 /// List, as a finger pushes a feed up. Unticked, ↓ does. Worded like the Mac's
-/// "Natural scrolling", with a line under it saying what it means where menus
-/// can show one.
+/// "Natural scrolling".
 struct NaturalArrowKeysToggle: View {
     @ObservedObject var model: NotchModel
 
     var body: some View {
-        let natural = Binding(
+        Toggle(CardArrowKeys.menuTitle, isOn: Binding(
             get: { model.cardArrowKeys == .upForNext },
             set: { model.cardArrowKeys = $0 ? .upForNext : .downForNext }
-        )
-        if #available(macOS 14.4, *) {
-            Toggle(isOn: natural) {
-                Text(CardArrowKeys.menuTitle)
-                Text(CardArrowKeys.menuSubtitle)
-            }
-        } else {
-            Toggle(CardArrowKeys.menuTitle, isOn: natural)
-        }
+        ))
     }
 }
 
@@ -183,14 +177,14 @@ struct TextSizePicker: View {
     }
 }
 
-/// "Check for updates…", or "Update to X…" once a scheduled check has found
+/// "Check for Updates", or "Update to X" once a scheduled check has found
 /// a version it's waiting to show.
 struct UpdatesMenuItem: View {
     let model: NotchModel
     @ObservedObject var updates: Updates
 
     var body: some View {
-        Button(updates.waiting.map { "Update to \($0)…" } ?? "Check for updates…") { model.checkForUpdates() }
+        Button(updates.waiting.map { "Update to \($0)" } ?? "Check for Updates") { model.checkForUpdates() }
     }
 }
 

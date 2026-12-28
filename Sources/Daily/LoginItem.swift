@@ -1,7 +1,7 @@
 import Foundation
 import ServiceManagement
 
-/// "Open at login", through the system's login items (System Settings › General › Login Items).
+/// "Open at Login", through the system's login items (System Settings › General › Login Items).
 enum LoginItem {
     /// Only an app bundle can be a login item; `swift run` builds can't.
     private static var isBundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
@@ -30,7 +30,7 @@ enum LoginItem {
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            NSLog("couldn't change Open at login: \(error.localizedDescription)")
+            NSLog("couldn't change Open at Login: \(error.localizedDescription)")
         }
     }
 }

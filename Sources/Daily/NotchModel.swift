@@ -127,7 +127,7 @@ final class NotchModel: ObservableObject {
     @Published private(set) var waitingStatus: WaitingStatus?
     /// What was just copied, for 2 seconds, so its button can show a tick.
     @Published private(set) var copied: Copied?
-    /// "Open at login", as the system has it. Asking the system takes tens of
+    /// "Open at Login", as the system has it. Asking the system takes tens of
     /// milliseconds, so it's asked off the main thread, at launch, as a menu
     /// opens and after a change (`refreshOpensAtLogin`), and never while the
     /// views draw: the right-click menu's view is drawn on every change to the
@@ -893,7 +893,7 @@ final class NotchModel: ObservableObject {
         resultLimit += Self.resultPage
     }
 
-    /// Search the Week… from the menu: the week, from Bookmarks too.
+    /// Search the Week from the menu: the week, from Bookmarks too.
     func searchTheWeek() {
         if isShowingBookmarks { endSearch() }
         startSearch()
