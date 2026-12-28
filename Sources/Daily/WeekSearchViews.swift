@@ -219,12 +219,16 @@ struct SearchField: NSViewRepresentable {
 /// first nine, ↑ and ↓ step through them, ⌘C, ⌘D, drag out and right-click work on them.
 /// Searching the week, only the first few rows are here: the later ones go under
 /// them as the List nears them (`ListDocument`), so a key doesn't wait for them all.
+///
+/// Like the rows, it doesn't watch the model, which would go through every
+/// result on each change to it: what it reads there has to be in `key`.
 struct WeekSearchList: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
     /// How many of the results are built here.
     let builtTogether: Int
+    let key: DailyList.ContentKey
 
     private var isBookmarks: Bool { model.searchScope == .bookmarks }
     private var isNarrowed: Bool { model.searchSection != nil || !typed.isEmpty }

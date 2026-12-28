@@ -570,7 +570,7 @@ struct DailyList: View {
     /// What `content` is built from here: the rows observe the rest (hover,
     /// copied, opened, dragged, bookmarked) themselves, in their `ItemMarks`. They don't
     /// watch the model, so anything else they come to show goes in here.
-    private struct ContentKey: Equatable {
+    struct ContentKey: Equatable {
         var day: Feed.Day
         var waiting: WaitingStatus?
         var textSize: TextSize
@@ -579,23 +579,27 @@ struct DailyList: View {
         var section: String?
         var scope: WeekSearch.Scope
         var limit: Int
-        /// For the counts over the results
-        var bookmarks: Int
+        /// For the counts over the results, the dates and the bookmarks' labels
+        var bookmarks: Bookmarks?
+        var hasNothingBookmarked: Bool
         var latest: String?
+        var oldest: String?
     }
 
     private var contentKey: ContentKey {
         let results = model.searchResults
         return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
                           search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection,
-                          scope: model.searchScope, limit: model.resultLimit, bookmarks: results == nil ? 0 : model.bookmarks.all.count,
-                          latest: results == nil ? nil : model.feed?.latest.date)
+                          scope: model.searchScope, limit: model.resultLimit, bookmarks: results == nil ? nil : model.bookmarks,
+                          hasNothingBookmarked: model.hasNothingBookmarked,
+                          latest: results == nil ? nil : model.feed?.latest.date,
+                          oldest: results == nil ? nil : model.feed?.days.last?.date)
     }
 
     private var content: some View {
         Group {
             if let results = model.searchResults {
-                WeekSearchList(model: model, results: results, query: model.searchQuery, builtTogether: builtTogether)
+                WeekSearchList(model: model, results: results, query: model.searchQuery, builtTogether: builtTogether, key: contentKey)
             } else {
                 list
             }
