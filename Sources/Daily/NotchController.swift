@@ -41,7 +41,8 @@ extension Timer {
 /// else never wakes the app. It draws nothing. Apart from the notch panel,
 /// which is a few points smaller than the zone and changes size: a tracking
 /// area there missed a pointer resting on the zone's outer points.
-/// A `NotchPanel`, so an update waiting to install doesn't take it for an open window.
+/// Like the panel, it has no title bar, so an update waiting to install doesn't
+/// take it for an open window (`Updates`).
 final class HoverTrigger: NotchPanel {
     var onEnter: (() -> Void)?
 
