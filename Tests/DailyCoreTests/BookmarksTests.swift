@@ -91,4 +91,11 @@ final class BookmarksTests: XCTestCase {
                            ["This week", "This week", "Earlier in December", "November", "December 2025"], oldest)
         }
     }
+
+    func testABookmarkFromADayHeldAgainIsStillThisWeek() {
+        // Bookmarked on the 25th, then west, where the 25th waits for 9:00 AM
+        let feed = Feed(version: 1, days: [Feed.Day(date: "2026-12-24", sections: [])])
+        XCTAssertEqual(["2026-12-25", "2026-12-24", "2026-12-18", "2026-12-17"].map { Bookmarks.group(of: $0, in: feed) },
+                       ["This week", "This week", "This week", "Earlier in December"])
+    }
 }

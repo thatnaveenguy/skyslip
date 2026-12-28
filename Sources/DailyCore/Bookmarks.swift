@@ -78,7 +78,8 @@ public struct Bookmarks: Equatable, Sendable {
                                  "July", "August", "September", "October", "November", "December"]
 
     /// The label a day's bookmarks go under: "This week" for the feed's newest day
-    /// and the six before it, however many days the feed holds, then "Earlier in December", "November", and last year's "December 2025".
+    /// and the six before it, however many days the feed holds, then "Earlier in
+    /// December", "November", and last year's "December 2025".
     public static func group(of date: String, in feed: Feed) -> String {
         let latest = feed.latest.date
         if DayFormat.isInWeek(date, upTo: latest) { return "This week" }

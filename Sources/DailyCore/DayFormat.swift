@@ -10,6 +10,8 @@ public enum DayFormat {
         let weekdayShort: DateFormatter
         let dayMonth: DateFormatter
         let dayMonthShort: DateFormatter
+        /// The first of the seven days up to `latest`, kept for `isInWeek`.
+        var week: (latest: String, start: String)?
 
         init() {
             let utc = TimeZone(identifier: "UTC")
@@ -62,11 +64,17 @@ public enum DayFormat {
     public static func link(_ day: String, asOf latest: String) -> String {
         isInWeek(day, upTo: latest) ? weekdayShort(day) : format(day, \.dayMonthShort)
     }
-    /// `day` is `latest` or one of the six days before it, so its weekday alone names it.
+    /// `day` is one of the seven up to `latest`, so its weekday alone names it.
+    /// A newer one counts too: a bookmark from a day that's held until 9:00 AM
+    /// again, after travelling west. Days sort as text, so only `latest` is ever
+    /// read as a date, and only when it changes.
     public static func isInWeek(_ day: String, upTo latest: String) -> Bool {
         lock.withLockUnchecked { f in
-            guard let date = f.parser.date(from: "\(day) 12:00"), let end = f.parser.date(from: "\(latest) 12:00") else { return false }
-            return (0..<7 * 86_400).contains(end.timeIntervalSince(date)) // UTC, so every day is 24 hours
+            if f.week?.latest != latest {
+                let start = f.parser.date(from: "\(latest) 12:00").map { String(f.parser.string(from: $0 - 6 * 86_400).prefix(10)) } // UTC, so every day is 24 hours
+                f.week = (latest, start ?? latest)
+            }
+            return day >= f.week!.start
         }
     }
 }
