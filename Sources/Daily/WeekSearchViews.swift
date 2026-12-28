@@ -254,7 +254,8 @@ struct WeekSearchList: View {
                 let section = result.card.section
                 ItemRow(model: model, item: result.card.item, colour: section.mark, panel: section.shades.first,
                         sizes: .list.scaled(model.textSize), shortcut: ListShortcut.number(forItemAt: index),
-                        date: date(of: result), highlight: result.highlight)
+                        date: DayFormat.short(result.date, asOf: model.feed?.latest.date ?? result.date),
+                        highlight: result.highlight, marksBookmarked: !isBookmarks)
                     .padding(.bottom, text.spacing(32))
             }
             if results.count > shown.count {
@@ -278,13 +279,6 @@ struct WeekSearchList: View {
         Text(title).kerning(0.6)
             .font(Theme.body(12, .semibold))
             .foregroundStyle(Theme.muted)
-    }
-
-    /// "Tue 24 Nov", and in the week's search "· Bookmarked" on one that's here
-    /// because of that. Once it's removed the row says so instead.
-    private func date(of result: WeekSearch.Result) -> String {
-        let date = DayFormat.short(result.date, asOf: model.feed?.latest.date ?? result.date)
-        return result.isOlder && !isBookmarks && model.isBookmarked(result.card.item) ? "\(date) · Bookmarked" : date
     }
 
     /// With nothing typed in Bookmarks, the label over each first bookmark of

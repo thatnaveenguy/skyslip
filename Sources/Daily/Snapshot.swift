@@ -243,6 +243,14 @@ enum Snapshot {
                                            searchScope: shot.scope, bookmarks: shot.kept, removedBookmarks: shot.removed)
             guard write(scene(model, unread: false, count: short.latest.count, listEnd: false), name: shot.name, to: out) else { return 1 }
         }
+        // The same search as 3h2, with its second result bookmarked: its bookmark
+        // stays lit with no pointer on it
+        let word = searchWord(in: feed)
+        if let results = WeekSearch.results(in: feed, for: word), results.count > 1 {
+            let marked = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .list, unread: false, search: word,
+                                            bookmarks: [Bookmark(results[1].card, date: results[1].date, added: Date(timeIntervalSince1970: 0))])
+            guard write(scene(marked, unread: false, count: feed.latest.count, listEnd: false), name: "8h-list-search-bookmarked", to: out) else { return 1 }
+        }
         return 0
     }
 

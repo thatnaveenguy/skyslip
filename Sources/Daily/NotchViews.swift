@@ -836,6 +836,9 @@ struct ItemRow: View {
     var date: String? = nil
     /// What the search matched in it, tinted.
     var highlight: SearchHighlight? = nil
+    /// In a search of everything, a bookmarked result keeps its filled bookmark
+    /// without the pointer on it, to tell it from the rest.
+    var marksBookmarked = false
 
     var body: some View {
         let isRemoved = date != nil && model.isRemovedBookmark(item)
@@ -950,7 +953,7 @@ struct ItemRow: View {
                 .accessibilityAction(named: "Copy") { model.copyPost(item) }
                 .overlay(alignment: Alignment(horizontal: .leading, vertical: .lastTextBaseline)) {
                     if let slotMidX = slotted.slotMidX {
-                        PostIcons(model: model, hover: model.listHover, item: item, sizes: sizes)
+                        PostIcons(model: model, hover: model.listHover, item: item, sizes: sizes, marksBookmarked: marksBookmarked)
                             // Level with the last line's lowercase letters, centred on the room kept for it
                             .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + sizes.source * 0.3 }
                             .offset(x: slotMidX - PostIcons.width / 2)
@@ -1140,7 +1143,7 @@ private struct ShortcutBadge: View {
 
 /// The post's bookmark and Copy icons: shown while the pointer is on the item
 /// (Copy also while it has just copied), muted like the @handle. The bookmark
-/// is filled on a bookmarked post. Copy turns into a green tick for 2 seconds.
+/// is filled on a bookmarked post, and stays on one in a search of everything. Copy turns into a green tick for 2 seconds.
 /// A click on either does its work rather than opening the post.
 /// A view of its own, and the only one watching the hover (`ListHover`), so
 /// the pointer crossing rows redraws two rows' icons and no row.
@@ -1155,11 +1158,13 @@ private struct PostIcons: View {
     @ObservedObject var hover: ListHover
     let item: Feed.Item
     let sizes: ItemSizes
+    let marksBookmarked: Bool
 
     var body: some View {
         let copied = model.isCopied(item, .post)
         let bookmarked = model.isBookmarked(item)
         let hovered = hover.item == item.title
+        let showsBookmark = hovered || (marksBookmarked && bookmarked)
         let outside = (ItemRow.iconTarget - Self.gap) / 2
         HStack(spacing: 0) {
             Button { model.toggleBookmark(item) } label: {
@@ -1171,8 +1176,8 @@ private struct PostIcons: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(hovered ? 1 : 0)
-            .allowsHitTesting(hovered)
+            .opacity(showsBookmark ? 1 : 0)
+            .allowsHitTesting(showsBookmark)
             .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
             Button { model.copyPost(item) } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
