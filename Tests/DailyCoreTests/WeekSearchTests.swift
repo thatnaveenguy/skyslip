@@ -16,7 +16,7 @@ final class WeekSearchTests: XCTestCase {
     func testFindsItemsFromEveryDayWithUniqueIDs() throws {
         let results = try XCTUnwrap(WeekSearch.results(in: try feed(), for: "opus"))
         XCTAssertGreaterThan(Set(results.map(\.date)).count, 1, "more than one day has Opus in it")
-        XCTAssertEqual(Set(results.map(\.id)).count, results.count, "ids are unique across the week")
+        XCTAssertEqual(Set(results.map(\.id)).count, results.count, "ids are unique across the feed")
     }
 
     // MARK: The closest first
@@ -107,7 +107,7 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertEqual(found.map(\.date), ["2026-11-24", "2026-12-25"])
         XCTAssertEqual(found.map(\.isOlder), [true, false])
         XCTAssertNil(everything.results(for: ""))
-        XCTAssertEqual(everything.results(for: "", section: "News")?.count, 2, "a section alone is the week's")
+        XCTAssertEqual(everything.results(for: "", section: "News")?.count, 2, "a section alone is the feed's")
 
         let kept = WeekSearch.Index(feed: feed, bookmarks: bookmarks, scope: .bookmarks)
         XCTAssertEqual(kept.results(for: "")?.map(\.date), ["2026-12-25", "2026-11-24"])
