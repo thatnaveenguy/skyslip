@@ -23,7 +23,11 @@ final class NotchPanel: NSPanel {
 
     // Becomes key when pulled down, for the arrow keys and Esc, without
     // activating the app or taking focus from what's in front.
-    override var canBecomeKey: Bool { true }
+    // Only while it's open: launched with a double-click or by an update, macOS
+    // makes the app active and gives the keys to any window that takes them, and
+    // the hidden panel would swallow what's typed in the app in front.
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
 }
 
 extension Timer {
@@ -634,6 +638,7 @@ final class NotchController {
         // Asked before anything below changes the panel.
         let wasSteadilyShown = isSteadilyShown
         if !isShown && mode != .hidden { appearedAt = ProcessInfo.processInfo.systemUptime }
+        panel.takesKeys = mode == .expanded
         cancelShrink()
         rebuildTimer?.invalidate()
         rebuildTimer = nil
