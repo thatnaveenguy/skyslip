@@ -143,6 +143,16 @@ enum SearchSectionMenu {
     }
 }
 
+/// A text field that says when it's in a window, where it can take the caret.
+private final class QueryField: NSTextField {
+    var onWindow: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onWindow?() }
+    }
+}
+
 /// The text field itself: an AppKit one, so typing works as anywhere on the
 /// Mac (accents, other alphabets' input methods, ⌥← and friends). It only
 /// takes typing while the panel is pulled down, and the panel never
@@ -153,7 +163,10 @@ struct SearchField: NSViewRepresentable {
     @ObservedObject var model: NotchModel
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(string: model.searchQuery)
+        let field = QueryField(string: model.searchQuery)
+        field.onWindow = { [weak field, weak coordinator = context.coordinator] in
+            if let field { coordinator?.focusIfAsked(field) }
+        }
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -183,16 +196,7 @@ struct SearchField: NSViewRepresentable {
         if model.searchField !== field { model.searchField = field }
         // Typed here, the model already has it; this is for a rebuilt view.
         if field.currentEditor() == nil, field.stringValue != model.searchQuery { field.stringValue = model.searchQuery }
-        // ⌘F: the caret in the field, what's typed selected. Once it's in a
-        // window: a field built hidden, as Cards switches to List, isn't yet.
-        if context.coordinator.focus != model.searchFocus {
-            DispatchQueue.main.async { [weak field] in
-                guard let field, let window = field.window else { return }
-                context.coordinator.focus = model.searchFocus
-                window.makeFirstResponder(field)
-                field.currentEditor()?.selectAll(nil)
-            }
-        }
+        context.coordinator.focusIfAsked(field)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
@@ -204,6 +208,20 @@ struct SearchField: NSViewRepresentable {
         var focus = -1
 
         init(model: NotchModel) { self.model = model }
+
+        /// ⌘F: the caret in the field, what's typed selected. Once it's in a
+        /// window: a new field isn't always yet, and one built hidden, as Cards
+        /// switches to List, isn't for longer. Left to the next update, that was
+        /// the first key's, and the second key replaced it.
+        func focusIfAsked(_ field: NSTextField) {
+            guard focus != model.searchFocus else { return }
+            DispatchQueue.main.async { [weak self, weak field] in
+                guard let self, let field, let window = field.window, self.focus != self.model.searchFocus else { return }
+                self.focus = self.model.searchFocus
+                window.makeFirstResponder(field)
+                field.currentEditor()?.selectAll(nil)
+            }
+        }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
@@ -217,10 +235,14 @@ struct SearchField: NSViewRepresentable {
 /// first, or with nothing typed newest first, the bookmarks under a label for
 /// each month. They behave as the day's rows do: a click opens one, ⌘1 to ⌘9 the
 /// first nine, ↑ and ↓ step through them, ⌘C, ⌘D, drag out and right-click work on them.
+///
+/// Like the rows, it doesn't watch the model, which would go through every
+/// result on each change to it: what it reads there has to be in `key`.
 struct WeekSearchList: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
+    let key: DailyList.ContentKey
 
     private var isBookmarks: Bool { model.searchScope == .bookmarks }
     private var isNarrowed: Bool { model.searchSection != nil || !typed.isEmpty }

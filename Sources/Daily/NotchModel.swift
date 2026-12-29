@@ -22,17 +22,50 @@ struct NotchGeometry: Equatable {
     }
 }
 
-/// The List item under the pointer, apart from the model: published there, it
-/// re-ran every view watching the model, each row's text layout included, on
-/// every row the pointer crossed. Here it redraws only the Copy icon of the
-/// row it left and of the row it reached.
-@MainActor
-final class ListHover: ObservableObject {
-    @Published fileprivate(set) var item: String?
+/// What changes on one item while it's up. Each item has its own, apart from
+/// the model: a row that watched the model was laid out again, text and all, on
+/// every change to it, whichever row it was for. It's `@Observable`, so a view
+/// is redrawn only for what it reads: the pointer crossing rows redraws two
+/// rows' icons and no row. The model keeps them in step (`NotchModel.updateMarks`).
+@MainActor @Observable
+final class ItemMarks {
+    private(set) var isHovered: Bool
+    /// Which of its Copy buttons shows a tick.
+    private(set) var isPostCopied: Bool
+    private(set) var isPromptCopied: Bool
+    /// A long prompt, opened past its fold.
+    private(set) var isOpen: Bool
+    private(set) var isDragged: Bool
+    private(set) var isBookmarked: Bool
+    /// Its bookmark was removed just now, and the row offers Undo.
+    private(set) var isRemoved: Bool
+
+    /// An item's marks as they should be now.
+    fileprivate init(for item: Feed.Item, in model: NotchModel) {
+        isHovered = model.hoveredItem == item.title
+        isPostCopied = model.isCopied(item, .post)
+        isPromptCopied = model.isCopied(item, .prompt)
+        isOpen = model.openListPrompts.contains(item.title)
+        isDragged = model.draggedItem == item
+        isBookmarked = model.isBookmarked(item)
+        isRemoved = model.isRemovedBookmark(item)
+    }
+
+    /// Takes on `now`. Each is set only if it differs, as setting one redraws
+    /// what reads it.
+    fileprivate func update(to now: ItemMarks) {
+        if isHovered != now.isHovered { isHovered = now.isHovered }
+        if isPostCopied != now.isPostCopied { isPostCopied = now.isPostCopied }
+        if isPromptCopied != now.isPromptCopied { isPromptCopied = now.isPromptCopied }
+        if isOpen != now.isOpen { isOpen = now.isOpen }
+        if isDragged != now.isDragged { isDragged = now.isDragged }
+        if isBookmarked != now.isBookmarked { isBookmarked = now.isBookmarked }
+        if isRemoved != now.isRemoved { isRemoved = now.isRemoved }
+    }
 }
 
 /// Whether List shows each item's ⌘1–⌘9 shortcut, while ⌘ is held. Apart from
-/// the model, as `ListHover` is: only the badges watch it, so they come and go
+/// the model, as `ItemMarks` is: only the badges watch it, so they come and go
 /// without the rows' text being laid out again.
 @MainActor
 final class ListShortcutHints: ObservableObject {
@@ -131,7 +164,9 @@ final class NotchModel: ObservableObject {
     /// (e.g. Tuesday morning before Tuesday's edition releases at 9:00 AM).
     @Published private(set) var waitingStatus: WaitingStatus?
     /// What was just copied, for 2 seconds, so its button can show a tick.
-    @Published private(set) var copied: Copied?
+    @Published private(set) var copied: Copied? {
+        didSet { updateMarks() }
+    }
     /// "Open at Login", as the system has it. Asking the system takes tens of
     /// milliseconds, so it's asked off the main thread, at launch, as a menu
     /// opens and after a change (`refreshOpensAtLogin`), and never while the
@@ -182,13 +217,16 @@ final class NotchModel: ObservableObject {
 
     /// The List item under the pointer, by its title: its Copy icon shows, and
     /// ⌘C copies it. Set from where the pointer really is (`pointerMovedInList`),
-    /// so it holds when the views are rebuilt. Kept in `listHover`, which only
-    /// the Copy icons watch.
+    /// so it holds when the views are rebuilt. Not published: only the
+    /// items' icons show it, from their `ItemMarks`.
     private(set) var hoveredItem: String? {
-        get { listHover.item }
-        set { listHover.item = newValue }
+        didSet {
+            updateMarks()
+            DebugHooks.log("hoveredItem \(hoveredItem.map { "\"\($0.prefix(40))\"" } ?? "none")")
+        }
     }
-    let listHover = ListHover()
+    /// The items' marks, made as their rows ask for them.
+    private var itemMarks: [Feed.Item: ItemMarks] = [:]
     /// List's ⌘1–⌘9 badges, shown while ⌘ is held (`showShortcutHints`).
     let shortcutHints = ListShortcutHints()
     /// Where each List item is, by its title, in the List's own coordinates.
@@ -210,10 +248,14 @@ final class NotchModel: ObservableObject {
     private var listScrollTarget: CGFloat?
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
-    @Published private(set) var openListPrompts: Set<String> = []
+    @Published private(set) var openListPrompts: Set<String> = [] {
+        didSet { updateMarks() }
+    }
     /// The story or prompt being dragged out of the notch, which stays where it
     /// is, dimmed, until the drag ends.
-    @Published private(set) var draggedItem: Feed.Item?
+    @Published private(set) var draggedItem: Feed.Item? {
+        didSet { updateMarks() }
+    }
     /// ⌘F: the search field over List is open. Closing the day, switching to
     /// Cards or going to another day ends it. Opening a result doesn't: the next
     /// pull-down still has the results, to open more.
@@ -239,10 +281,14 @@ final class NotchModel: ObservableObject {
     @Published private(set) var resultLimit = NotchModel.resultPage
     static let resultPage = 75
     /// What's bookmarked. Read from its file when the day first opens.
-    @Published private(set) var bookmarks = Bookmarks()
+    @Published private(set) var bookmarks = Bookmarks() {
+        didSet { updateMarks() }
+    }
     /// Bookmarks removed where only a bookmark shows them, in Bookmarks or an
     /// older search result: their rows stay, faded, with Undo, until the search ends.
-    @Published private(set) var removedBookmarks: [Bookmark] = []
+    @Published private(set) var removedBookmarks: [Bookmark] = [] {
+        didSet { updateMarks() }
+    }
     private var hasReadBookmarks = false
     /// The view Bookmarks opened over, to go back to.
     private var viewBeforeBookmarks: ViewMode?
@@ -799,6 +845,21 @@ final class NotchModel: ObservableObject {
         copied == Copied(title: item.title, what: what)
     }
 
+    /// What a row shows of the model for this item. Rows read these rather than
+    /// the model, which they don't watch.
+    func marks(for item: Feed.Item) -> ItemMarks {
+        if let marks = itemMarks[item] { return marks }
+        let marks = ItemMarks(for: item, in: self)
+        itemMarks[item] = marks
+        return marks
+    }
+
+    /// Brings every item's marks in step with the model. Called after a change
+    /// to anything `ItemMarks` is made from.
+    private func updateMarks() {
+        for (item, marks) in itemMarks { marks.update(to: ItemMarks(for: item, in: self)) }
+    }
+
     /// Copy prompt: the prompt's exact text, without the quotes drawn round it
     /// or the backticks that mark code, as the blog's Copy button does.
     func copyPrompt(_ item: Feed.Item) {
@@ -1163,6 +1224,10 @@ final class NotchModel: ObservableObject {
         if let visible = snapshot.visible {
             if state.feed != visible {
                 mutate { $0.receive(visible, canPop: visibleCanPop) }
+                // Items that have left the feed have no rows any more, unless
+                // they're bookmarked, or were until just now.
+                let shown = Set(visible.days.lazy.flatMap(\.sections).flatMap(\.items) + (bookmarks.all + removedBookmarks).map(\.item))
+                itemMarks = itemMarks.filter { shown.contains($0.key) }
             } else {
                 mutate { $0.popIfDue(canPop: visibleCanPop) }
             }
