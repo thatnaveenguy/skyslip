@@ -53,13 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.model.popIfDue()
+                    self?.controller.proveHoverAgain()
                     self?.refresh(after: 5)
                 }
             }
         }
         // A pop held back while a full-screen app was in front goes out on return.
         workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.popIfDue() }
+            MainActor.assumeIsolated {
+                self?.model.popIfDue()
+                self?.controller.spaceChanged()
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.controller.reposition() }
