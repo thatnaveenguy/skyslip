@@ -24,12 +24,15 @@ SIGN_UPDATE=.build/artifacts/sparkle/Sparkle/bin/sign_update
 # Prints: sparkle:edSignature="…" length="…"
 SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
 
-# The version's lines from WHATS_NEW.md, which "Check for Updates…" shows
-# above its Install button. Versions without notes show the link alone.
+# The version's lines from WHATS_NEW.md. The app's update sheet reads them from
+# <whatsNew>, with each line's icon. <description> is for versions up to 1.0.11,
+# whose "Check for Updates" shows it in Sparkle's window. Versions without notes
+# show a link alone.
 NOTES="$(scripts/whats-new.sh notes "$VERSION")"
 DESCRIPTION=""
 if [ -n "$NOTES" ]; then
-    DESCRIPTION="<description sparkle:format=\"markdown\"><![CDATA[$NOTES]]></description>"
+    DESCRIPTION="<description sparkle:format=\"markdown\"><![CDATA[$NOTES]]></description>
+      <whatsNew><![CDATA[$(scripts/whats-new.sh lines "$VERSION")]]></whatsNew>"
 fi
 
 # Only the newest release is listed: the app only ever needs to know about that.

@@ -1,10 +1,19 @@
 # What's new
 
-What changed in each version, for the people using the app. The app ships with this file, and *What's New in SkySlip…* in its right-click menu shows the versions a person hasn't read yet. It lists what people will notice, can try, or will feel, like faster scrolling or longer battery life. Versions with nothing like that have no section.
+What changed in each version, for the people using the app. The app ships with this file, and *What's New in SkySlip* in its right-click menu shows the versions a person hasn't read yet. It lists what people will notice, can try, or will feel, like faster scrolling or longer battery life. Versions with nothing like that have no section.
 
 How to write a note, and how a release stamps `## Next` with its version, is in [DEVELOPMENT.md](DEVELOPMENT.md#whats-new).
 
 ## Next
+
+- **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
+
+## 1.0.11
+
+- **Save posts for later.** Click the bookmark on any post to keep it for as long as you like. Press B to see everything you've saved. <!-- icon: bookmark -->
+- **Find things faster.** Press ⌘F to search. The best match now comes first, and your saved posts are included too. <!-- icon: magnifyingglass -->
+- **Open several posts in a row.** Hold Option (⌥) while you click a post. It opens in your browser, and SkySlip stays open for the next one. <!-- icon: option -->
+- **See every shortcut.** Press ? to see all the keyboard shortcuts in one place. Try V to switch between List and Cards. <!-- icon: keyboard -->
 
 ## 1.0.9
 
@@ -30,7 +39,7 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## 0.2.18
 
-- **What's New in SkySlip.** Right-click the notch and choose What's New in SkySlip… to see what changed since you last looked. <!-- icon: sparkles -->
+- **What's New in SkySlip.** Right-click the notch and choose What's New in SkySlip to see what changed since you last looked. <!-- icon: sparkles -->
 - **Copy a prompt card whole.** A prompt card's Copy icon now copies the whole post, like every card. Right-click it for Copy prompt. <!-- icon: doc.on.doc -->
 - **Reduce Motion respected.** With Reduce Motion on in System Settings, the notch fades between views instead of growing and sliding. <!-- icon: accessibility -->
 

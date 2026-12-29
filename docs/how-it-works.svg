@@ -51,7 +51,6 @@
   <text class="title" x="470" y="84">latest.json</text>
   <text class="detail" x="470" y="110">Last 7 days, a static file</text>
   <text class="detail" x="470" y="128">~40 KB, ~13 KB gzipped</text>
-  <text class="mono" x="470" y="152">/latest.json</text>
 
   <!-- Polling, both ways -->
   <text class="label-strong" x="712" y="74" text-anchor="middle">GET + last ETag</text>

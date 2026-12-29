@@ -1,0 +1,6 @@
+# GitHub's generated release notes leave out the days of news, which aren't
+# changes to the app.
+changelog:
+  exclude:
+    labels:
+      - daily

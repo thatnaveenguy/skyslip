@@ -22,17 +22,50 @@ struct NotchGeometry: Equatable {
     }
 }
 
-/// The List item under the pointer, apart from the model: published there, it
-/// re-ran every view watching the model, each row's text layout included, on
-/// every row the pointer crossed. Here it redraws only the Copy icon of the
-/// row it left and of the row it reached.
-@MainActor
-final class ListHover: ObservableObject {
-    @Published fileprivate(set) var item: String?
+/// What changes on one item while it's up. Each item has its own, apart from
+/// the model: a row that watched the model was laid out again, text and all, on
+/// every change to it, whichever row it was for. It's `@Observable`, so a view
+/// is redrawn only for what it reads: the pointer crossing rows redraws two
+/// rows' icons and no row. The model keeps them in step (`NotchModel.updateMarks`).
+@MainActor @Observable
+final class ItemMarks {
+    private(set) var isHovered: Bool
+    /// Which of its Copy buttons shows a tick.
+    private(set) var isPostCopied: Bool
+    private(set) var isPromptCopied: Bool
+    /// A long prompt, opened past its fold.
+    private(set) var isOpen: Bool
+    private(set) var isDragged: Bool
+    private(set) var isBookmarked: Bool
+    /// Its bookmark was removed just now, and the row offers Undo.
+    private(set) var isRemoved: Bool
+
+    /// An item's marks as they should be now.
+    fileprivate init(for item: Feed.Item, in model: NotchModel) {
+        isHovered = model.hoveredItem == item.title
+        isPostCopied = model.isCopied(item, .post)
+        isPromptCopied = model.isCopied(item, .prompt)
+        isOpen = model.openListPrompts.contains(item.title)
+        isDragged = model.draggedItem == item
+        isBookmarked = model.isBookmarked(item)
+        isRemoved = model.isRemovedBookmark(item)
+    }
+
+    /// Takes on `now`. Each is set only if it differs, as setting one redraws
+    /// what reads it.
+    fileprivate func update(to now: ItemMarks) {
+        if isHovered != now.isHovered { isHovered = now.isHovered }
+        if isPostCopied != now.isPostCopied { isPostCopied = now.isPostCopied }
+        if isPromptCopied != now.isPromptCopied { isPromptCopied = now.isPromptCopied }
+        if isOpen != now.isOpen { isOpen = now.isOpen }
+        if isDragged != now.isDragged { isDragged = now.isDragged }
+        if isBookmarked != now.isBookmarked { isBookmarked = now.isBookmarked }
+        if isRemoved != now.isRemoved { isRemoved = now.isRemoved }
+    }
 }
 
 /// Whether List shows each item's ⌘1–⌘9 shortcut, while ⌘ is held. Apart from
-/// the model, as `ListHover` is: only the badges watch it, so they come and go
+/// the model, as `ItemMarks` is: only the badges watch it, so they come and go
 /// without the rows' text being laid out again.
 @MainActor
 final class ListShortcutHints: ObservableObject {
@@ -43,8 +76,6 @@ final class ListShortcutHints: ObservableObject {
 /// this class runs its side effects (preferences, timers, network, URLs).
 @MainActor
 final class NotchModel: ObservableObject {
-    typealias Mode = NotchMode
-
     @Published private(set) var state: NotchState
     /// List or Cards. Change it with `switchView(to:)`, which makes room first.
     @Published private(set) var viewMode: ViewMode {
@@ -94,6 +125,11 @@ final class NotchModel: ObservableObject {
         CFRunLoopAddObserver(CFRunLoopGetMain(), drawn, .commonModes)
     }
 
+    /// V: from List to Cards, or back.
+    func switchToOtherView() {
+        switchView(to: (preparedView ?? viewMode) == .list ? .cards : .list)
+    }
+
     private func finishSwitch(to view: ViewMode) {
         guard preparedView == view else { return }
         DebugHooks.log("view \(view), built")
@@ -128,8 +164,10 @@ final class NotchModel: ObservableObject {
     /// (e.g. Tuesday morning before Tuesday's edition releases at 9:00 AM).
     @Published private(set) var waitingStatus: WaitingStatus?
     /// What was just copied, for 2 seconds, so its button can show a tick.
-    @Published private(set) var copied: Copied?
-    /// "Open at login", as the system has it. Asking the system takes tens of
+    @Published private(set) var copied: Copied? {
+        didSet { updateMarks() }
+    }
+    /// "Open at Login", as the system has it. Asking the system takes tens of
     /// milliseconds, so it's asked off the main thread, at launch, as a menu
     /// opens and after a change (`refreshOpensAtLogin`), and never while the
     /// views draw: the right-click menu's view is drawn on every change to the
@@ -179,13 +217,16 @@ final class NotchModel: ObservableObject {
 
     /// The List item under the pointer, by its title: its Copy icon shows, and
     /// ⌘C copies it. Set from where the pointer really is (`pointerMovedInList`),
-    /// so it holds when the views are rebuilt. Kept in `listHover`, which only
-    /// the Copy icons watch.
+    /// so it holds when the views are rebuilt. Not published: only the
+    /// items' icons show it, from their `ItemMarks`.
     private(set) var hoveredItem: String? {
-        get { listHover.item }
-        set { listHover.item = newValue }
+        didSet {
+            updateMarks()
+            DebugHooks.log("hoveredItem \(hoveredItem.map { "\"\($0.prefix(40))\"" } ?? "none")")
+        }
     }
-    let listHover = ListHover()
+    /// The items' marks, made as their rows ask for them.
+    private var itemMarks: [Feed.Item: ItemMarks] = [:]
     /// List's ⌘1–⌘9 badges, shown while ⌘ is held (`showShortcutHints`).
     let shortcutHints = ListShortcutHints()
     /// Where each List item is, by its title, in the List's own coordinates.
@@ -207,12 +248,17 @@ final class NotchModel: ObservableObject {
     private var listScrollTarget: CGFloat?
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
-    @Published private(set) var openListPrompts: Set<String> = []
+    @Published private(set) var openListPrompts: Set<String> = [] {
+        didSet { updateMarks() }
+    }
     /// The story or prompt being dragged out of the notch, which stays where it
     /// is, dimmed, until the drag ends.
-    @Published private(set) var draggedItem: Feed.Item?
-    /// ⌘F: the search field over List is open. Only while the day is pulled
-    /// down: closing the panel, switching to Cards or going to a day ends it.
+    @Published private(set) var draggedItem: Feed.Item? {
+        didSet { updateMarks() }
+    }
+    /// ⌘F: the search field over List is open. Closing the day, switching to
+    /// Cards or going to another day ends it. Opening a result doesn't: the next
+    /// pull-down still has the results, to open more.
     @Published private(set) var isSearching = false
     /// What's typed in the search field. Kept here, not in the field, as the
     /// views are rebuilt after every change.
@@ -224,6 +270,30 @@ final class NotchModel: ObservableObject {
     /// The field, for the keys to reach it (`NotchController`). Weak: a rebuilt
     /// List brings its own.
     weak var searchField: NSTextField?
+    /// Every field there is: switching from Cards, SwiftUI makes two and drops
+    /// the newer one a moment later.
+    private let searchFields = NSHashTable<NSTextField>.weakObjects()
+    /// Where the search looks: the feed, with older bookmarks, or in Bookmarks
+    /// only what's bookmarked.
+    @Published private(set) var searchScope = WeekSearch.Scope.week
+    /// How many results are built at most, until Show more (`showMoreResults`):
+    /// the List lays all its rows out at once, and bookmarks can be any number.
+    @Published private(set) var resultLimit = NotchModel.resultPage
+    static let resultPage = 75
+    /// What's bookmarked. Read from its file when the day first opens.
+    @Published private(set) var bookmarks = Bookmarks() {
+        didSet { updateMarks() }
+    }
+    /// Bookmarks removed where only a bookmark shows them, in Bookmarks or an
+    /// older search result: their rows stay, faded, with Undo, until the search ends.
+    @Published private(set) var removedBookmarks: [Bookmark] = [] {
+        didSet { updateMarks() }
+    }
+    private var hasReadBookmarks = false
+    /// The view Bookmarks opened over, to go back to.
+    private var viewBeforeBookmarks: ViewMode?
+    /// The text to search, made ready once per search and dropped as it ends.
+    private var searchIndex: (feed: Feed, index: WeekSearch.Index)?
     /// The last search, kept until the query, the section or the feed changes: the views ask
     /// for the results several times a keystroke.
     private var searchMemo: (query: String, section: String?, feed: Feed, results: [WeekSearch.Result]?)?
@@ -231,26 +301,55 @@ final class NotchModel: ObservableObject {
     /// What's new, open over the day from the right-click menu. Only while the
     /// panel is pulled down: anything that closes the panel closes it too.
     @Published private(set) var whatsNew: WhatsNew.Sheet? {
-        // The notes cover the List: no row under them is hovered.
         didSet {
             guard (oldValue == nil) != (whatsNew == nil) else { return }
-            updateHoveredItem()
-            if whatsNew != nil { showShortcutHints(false) }
+            coverChanged()
         }
     }
-    /// The notes the app ships with, read the first time they're needed, and
-    /// the version they're compared against. Swapped in snapshots and tests.
-    var notes: () -> WhatsNew? = { WhatsNewNotes.shipped }
-    var appVersion = Product.version
+    /// The Keyboard Shortcuts sheet, open over the day from ? or the right-click
+    /// menu. Closes with the panel, as What's new does.
+    @Published private(set) var showsShortcutsSheet = false {
+        didSet {
+            guard oldValue != showsShortcutsSheet else { return }
+            coverChanged()
+        }
+    }
+    /// The Update button's sheet, open over the day. Closes with the panel, as
+    /// What's new does.
+    @Published private(set) var showsUpdateSheet = false {
+        didSet {
+            guard oldValue != showsUpdateSheet else { return }
+            coverChanged()
+        }
+    }
+    /// A sheet (What's new, Keyboard Shortcuts or an update) covers the day: its keys and
+    /// swipes wait, and no row under it is hovered.
+    var isCovered: Bool { whatsNew != nil || showsShortcutsSheet || showsUpdateSheet }
+
+    private func coverChanged() {
+        updateHoveredItem()
+        if isCovered { showShortcutHints(false) }
+    }
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
+    /// Set by NotchController as the mode changes: this opening's animation is
+    /// one to watch, for its safeguard rebuild.
+    var watchesOpening = false
+    /// How many openings have been watched, and how far the views have animated
+    /// towards that count, frame by frame (`MotionProbe`): equal once the latest
+    /// is fully on screen. A count, as it never comes back to where an earlier,
+    /// stalled animation was left. Not published: the mode changes with it.
+    private(set) var watchedOpenings = 0.0
+    var shownOpenings = 0.0
     /// True once a collapse to `.hidden` in Notch mode has finished animating,
     /// so the panel clears its black shape behind the physical notch before
     /// shrinking its window frame (and stays transparent while resting).
-    @Published private(set) var isHiddenSettled = false
+    @Published var isHiddenSettled = false
     /// Called just before `state` mutates to a different mode so NotchController
     /// can grow the panel before SwiftUI starts animating the new mode.
     var willChangeMode: ((NotchState) -> Void)?
+    /// Called just before a post opens behind the open panel (⌥ held).
+    var willOpenInBackground: ((URL) -> Void)?
     /// Set once at launch; nil in snapshots.
     var updates: Updates?
 
@@ -260,7 +359,7 @@ final class NotchModel: ObservableObject {
 
     /// Whether someone has interacted with the Mac recently (within 5 minutes).
     /// Avoids playing the 12-second morning peek to an empty desk.
-    var isUserPresent: () -> Bool = { NotchModel.idleSeconds() <= 5 * 60 }
+    private var isUserPresent: Bool { Self.idleSeconds() <= 5 * 60 }
 
     /// Whether the pointer is over the panel right now. The peek stays while
     /// it's being read. Set by NotchController from the real pointer position.
@@ -285,12 +384,19 @@ final class NotchModel: ObservableObject {
     /// the next timed poll.
     var didRefresh: () -> Void = {}
 
-    /// The current time and calendar, injectable for debug hooks and tests.
+    /// The current time, injectable for debug hooks and tests.
     var now: () -> Date = Date.init
-    var calendar: () -> Calendar = { .current }
+    /// Gregorian in the Mac's time zone, like the feed's dates. `.current` follows
+    /// the calendar in System Settings, where 2026 can be 2569 (Buddhist) or
+    /// 8 (Japanese), so every day looked long released or never due.
+    var calendar: () -> Calendar = { Calendar(identifier: .gregorian) }
+
+    /// The Mac's local day, "2026-12-28".
+    var today: String { PopPolicy.localDayString(for: now(), calendar: calendar()) }
 
     private let preferences: Preferences
     private let client: FeedClient?
+    private let bookmarkStore: BookmarkStore?
     /// The full unfiltered feed as fetched from disk or network (may include
     /// a future-dated day held until 9:00 AM local time).
     private var rawFeed: Feed?
@@ -303,16 +409,17 @@ final class NotchModel: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var dragOut: DragOut?
 
-    init(preferences: Preferences, client: FeedClient?) {
+    init(preferences: Preferences, client: FeedClient?, bookmarkStore: BookmarkStore? = nil) {
         self.preferences = preferences
         self.client = client
+        self.bookmarkStore = bookmarkStore
         self.viewMode = preferences.viewMode
         self.cardArrowKeys = preferences.cardArrowKeys
         self.textSize = preferences.textSize
         self.state = NotchState(lastSeenDate: preferences.lastSeenDate, lastPeekedDate: preferences.lastPeekedDate)
     }
 
-    var mode: Mode { state.mode }
+    var mode: NotchMode { state.mode }
     var feed: Feed? { state.feed }
 
     /// Top inset inside Peek and Expanded views: clears the physical notch (or
@@ -334,7 +441,7 @@ final class NotchModel: ObservableObject {
     /// as in snapshots and tests, the change is immediate.
     var hideBeforePlacementChange: ((@escaping @MainActor () -> Void) -> Void)?
     /// The placement asked for while the panel hides, before it's applied.
-    private var requestedPlacement: Placement?
+    private(set) var requestedPlacement: Placement?
 
     /// Saves and applies an explicit user placement choice.
     func setPlacement(_ next: Placement) {
@@ -364,8 +471,6 @@ final class NotchModel: ObservableObject {
         if hasNotch, let owner = competingNotchOwner {
             placement = .menuBar
             DebugHooks.log("detected competing notch app (\(owner)); starting in menu bar")
-        } else {
-            placement = .notch
         }
     }
 
@@ -418,12 +523,13 @@ final class NotchModel: ObservableObject {
             do {
                 let result = try await client.fetch()
                 guard let self else { return }
-                DebugHooks.log("feed \(result.changed ? "changed" : "unchanged (304)"), newest fetched \(result.feed.latest.date)")
+                DebugHooks.log("feed \(result.changed ? "changed" : "unchanged"), newest fetched \(result.feed.latest.date)")
                 if result.changed || self.rawFeed == nil {
                     self.show(result.feed)
                 } else {
                     self.popIfDue()
                 }
+                self.updates?.feedAnnounced(result.feed.appVersion)
             } catch {
                 NSLog("couldn't fetch the feed: \(error)")
                 DebugHooks.log("feed check failed: \(error)")
@@ -438,12 +544,7 @@ final class NotchModel: ObservableObject {
 
     func show(_ new: Feed) {
         rawFeed = new
-        reconcileRelease()
-    }
-
-    /// Re-evaluates the local 9:00 AM release gate and pops for a new day if due.
-    func popIfDue() {
-        reconcileRelease()
+        popIfDue()
     }
 
     // MARK: What's new
@@ -451,7 +552,7 @@ final class NotchModel: ObservableObject {
     /// What "What's New in …" would show now: the versions since the one last
     /// read, or the latest. Nil when the app has no notes for its version.
     var whatsNewSheet: WhatsNew.Sheet? {
-        notes()?.sheet(lastSeen: preferences.lastSeenWhatsNew, current: appVersion)
+        WhatsNewNotes.shipped?.sheet(lastSeen: preferences.lastSeenWhatsNew, current: Product.version)
     }
 
     /// A Mac with nothing stored starts from the version it runs: a new install
@@ -459,16 +560,16 @@ final class NotchModel: ObservableObject {
     /// build run from the repo (0.1.0, older than every release) would make the
     /// next real update list every version since.
     func startWhatsNewFromThisVersion(isInstalled: Bool) {
-        guard isInstalled, preferences.lastSeenWhatsNew == nil, Version(appVersion) != nil else { return }
-        preferences.lastSeenWhatsNew = appVersion
+        guard isInstalled, preferences.lastSeenWhatsNew == nil, Version(Product.version) != nil else { return }
+        preferences.lastSeenWhatsNew = Product.version
     }
 
     /// Counts the notes up to the running version read. Never moves back, so
     /// opening them in an older copy doesn't bring back ones already read.
     private func markWhatsNewRead() {
-        guard let running = Version(appVersion) else { return }
+        guard let running = Version(Product.version) else { return }
         if let seen = preferences.lastSeenWhatsNew.flatMap(Version.init), seen >= running { return }
-        preferences.lastSeenWhatsNew = appVersion
+        preferences.lastSeenWhatsNew = Product.version
     }
 
     /// "What's New in …": pulls the panel down if it isn't already (keeping the
@@ -479,6 +580,7 @@ final class NotchModel: ObservableObject {
         closeSheet()
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
+        closeCover()
         whatsNew = sheet
         DebugHooks.log("whatsNew open \"\(sheet.heading)\" versions=\(sheet.releases.map(\.version).joined(separator: ",")) items=\(sheet.releases.reduce(0) { $0 + $1.items.count }) more=\(sheet.more)")
     }
@@ -490,17 +592,70 @@ final class NotchModel: ObservableObject {
         DebugHooks.log("whatsNew closed")
     }
 
+    /// "Keyboard Shortcuts" and ?: pulls the panel down if it isn't already,
+    /// with the sheet over the day.
+    func showShortcutsSheet() {
+        closeSheet()
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return }
+        closeCover()
+        showsShortcutsSheet = true
+        DebugHooks.log("shortcutsSheet open")
+    }
+
+    /// ×, Esc, ? again, or a click beside it.
+    func closeShortcutsSheet() {
+        guard showsShortcutsSheet else { return }
+        showsShortcutsSheet = false
+        DebugHooks.log("shortcutsSheet closed")
+    }
+
+    /// The Update button and the menu's "Update to X": pulls the panel down if it
+    /// isn't already, with what's new and the choices over the day. False when
+    /// there's no day yet to show it over.
+    @discardableResult
+    func showUpdateSheet() -> Bool {
+        guard feed != nil, updates?.offer != nil else { return false }
+        closeSheet()
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return false }
+        closeCover()
+        updates?.wantsAutomatic = false
+        showsUpdateSheet = true
+        DebugHooks.log("updateSheet open")
+        return true
+    }
+
+    func closeUpdateSheet() {
+        guard showsUpdateSheet else { return }
+        showsUpdateSheet = false
+        DebugHooks.log("updateSheet closed")
+    }
+
+    /// Whichever sheet covers the day: back to the day as it was.
+    func closeCover() {
+        closeWhatsNew()
+        closeShortcutsSheet()
+        closeUpdateSheet()
+    }
+
+    /// Esc on whichever sheet covers the day. On an update, Esc, × and Later
+    /// are the same.
+    func escapeCover() {
+        if showsUpdateSheet { updates?.later() }
+        closeCover()
+    }
+
     // MARK: What people do
 
     func expand() {
+        readBookmarks()
         mutate { $0.expand() }
-        syncIdleRetry()
     }
 
     func hideForToday() {
         clearCopiedPrompt()
         mutate { $0.hideForToday() }
-        syncIdleRetry()
     }
 
     func collapse() {
@@ -510,32 +665,32 @@ final class NotchModel: ObservableObject {
         showShortcutHints(false)
         pointerMovedInList(nil)
         mutate { $0.collapse() }
-        syncIdleRetry()
     }
 
     /// Shows or hides List's ⌘1–⌘9 badges. They show only over the List,
     /// with nothing covering it.
     func showShortcutHints(_ shown: Bool) {
-        let shown = shown && mode == .expanded && viewMode == .list && whatsNew == nil
+        let shown = shown && mode == .expanded && viewMode == .list && !isCovered
         guard shortcutHints.shown != shown else { return }
         shortcutHints.shown = shown
         DebugHooks.log("shortcutHints \(shown)")
     }
 
     /// ⌘1–⌘9 in List: opens the day's item with that number, as a click on it
-    /// would. False when the List isn't showing.
-    func openListItem(number: Int) -> Bool {
-        guard mode == .expanded, viewMode == .list, whatsNew == nil else { return false }
-        showShortcutHints(false)
+    /// would. With ⌥ too (`keepingPanel`), the panel and the badges stay. False
+    /// when the List isn't showing.
+    func openListItem(number: Int, keepingPanel: Bool) -> Bool {
+        guard mode == .expanded, viewMode == .list, !isCovered else { return false }
+        if !keepingPanel { showShortcutHints(false) }
         if let results = searchResults {
             guard results.indices.contains(number - 1) else { return true }
             DebugHooks.log("shortcut ⌘\(number) opens result \(number) of \(results.count)")
-            open(results[number - 1].card.item.url)
+            open(results[number - 1].card.item.url, keepingPanel: keepingPanel)
             return true
         }
         guard let card = day?.cards.first(where: { ListShortcut.number(forItemAt: $0.id) == number }) else { return true }
         DebugHooks.log("shortcut ⌘\(number) opens item \(card.id + 1)")
-        open(card.item.url)
+        open(card.item.url, keepingPanel: keepingPanel)
         return true
     }
 
@@ -543,7 +698,7 @@ final class NotchModel: ObservableObject {
     /// moves Cards a card (`ListKeyScroll`). Animated unless it's a held key's
     /// repeat or Reduce Motion is on.
     func stepList(_ move: ScrollPager.Move, animated: Bool) {
-        guard viewMode == .list, whatsNew == nil, let scroll = listScrollView, let document = scroll.documentView else { return }
+        guard viewMode == .list, !isCovered, let scroll = listScrollView, let document = scroll.documentView else { return }
         let clip = scroll.contentView
         let viewport = clip.bounds.height
         let maxOffset = max(0, document.frame.height - viewport)
@@ -585,7 +740,6 @@ final class NotchModel: ObservableObject {
 
     private func showTextSizeLimit(_ limit: TextSize.Limit?) {
         textSizeLimitTimer?.cancel()
-        textSizeLimitTimer = nil
         if textSizeLimit != limit { textSizeLimit = limit }
         guard let limit else { return }
         DebugHooks.log("textSizeLimit \(limit)")
@@ -594,12 +748,7 @@ final class NotchModel: ObservableObject {
             .announcement: "\(limit.message). \(limit.hint)",
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
-        textSizeLimitTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, !Task.isCancelled else { return }
-            self.textSizeLimit = nil
-            self.textSizeLimitTimer = nil
-        }
+        textSizeLimitTimer = after(2) { $0.textSizeLimit = nil }
     }
 
     func hoverNotch() {
@@ -614,16 +763,23 @@ final class NotchModel: ObservableObject {
         mutate { $0.leavePeek() }
     }
 
+    /// A click on a post or a link: opens it and puts the panel away, or keeps
+    /// the panel open with ⌥ held.
     func open(_ url: URL) {
-        guard url.isSafeHTTPS else { return }
-        clearCopiedPrompt()
-        mutate { $0.open(url) }
-        syncIdleRetry()
+        // The click's own modifiers, not the keyboard's a moment later.
+        open(url, keepingPanel: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).isOptionAlone)
+    }
+
+    func open(_ url: URL, keepingPanel: Bool) {
+        if !keepingPanel { clearCopiedPrompt() }
+        mutate { $0.open(url, keepingPanel: keepingPanel) }
     }
 
     /// Collapses the panel before opening Sparkle's dialog so the floating
     /// notch (above the menu bar) never covers the update prompt.
+    /// An update already on offer opens in the panel instead.
     func checkForUpdates() {
+        if showUpdateSheet() { return }
         collapse()
         updates?.checkForUpdates()
     }
@@ -698,6 +854,21 @@ final class NotchModel: ObservableObject {
         copied == Copied(title: item.title, what: what)
     }
 
+    /// What a row shows of the model for this item. Rows read these rather than
+    /// the model, which they don't watch.
+    func marks(for item: Feed.Item) -> ItemMarks {
+        if let marks = itemMarks[item] { return marks }
+        let marks = ItemMarks(for: item, in: self)
+        itemMarks[item] = marks
+        return marks
+    }
+
+    /// Brings every item's marks in step with the model. Called after a change
+    /// to anything `ItemMarks` is made from.
+    private func updateMarks() {
+        for (item, marks) in itemMarks { marks.update(to: ItemMarks(for: item, in: self)) }
+    }
+
     /// Copy prompt: the prompt's exact text, without the quotes drawn round it
     /// or the backticks that mark code, as the blog's Copy button does.
     func copyPrompt(_ item: Feed.Item) {
@@ -717,73 +888,210 @@ final class NotchModel: ObservableObject {
 
     /// Space in Cards: opens the card in front, as a click on it does. List
     /// has no card in front, and ⌘1–⌘9 open its items.
-    func openCardForKeyboard() {
-        guard mode == .expanded, viewMode == .cards, whatsNew == nil, state.cards.indices.contains(state.cardIndex) else { return }
+    func openCardForKeyboard(keepingPanel: Bool) {
+        guard mode == .expanded, viewMode == .cards, !isCovered, state.cards.indices.contains(state.cardIndex) else { return }
         DebugHooks.log("space opens card \(state.cardIndex + 1)")
-        open(state.cards[state.cardIndex].item.url)
+        open(state.cards[state.cardIndex].item.url, keepingPanel: keepingPanel)
     }
 
     /// ⌘C: the whole post of the List item under the pointer, or of the card
     /// in front, as its Copy icon copies it. False when there's nothing to
     /// copy, so the key goes on.
     func copyForKeyboard() -> Bool {
-        // Nothing to copy from the notes, and the day under them is covered
-        guard whatsNew == nil else { return false }
-        if viewMode == .cards {
-            guard state.cards.indices.contains(state.cardIndex) else { return false }
-            copyPost(state.cards[state.cardIndex].item)
-            return true
-        }
-        guard let title = hoveredItem, let item = listItem(titled: title) else { return false }
+        guard let item = keyboardItem else { return false }
         copyPost(item)
         return true
     }
 
-    /// The List item with this title: the day's, or while searching, any day's.
+    /// What ⌘C and ⌘D work on: the List item under the pointer, or the card in
+    /// front. Nothing under a sheet that covers the day.
+    private var keyboardItem: Feed.Item? {
+        guard mode == .expanded, !isCovered else { return nil }
+        if viewMode == .cards {
+            return state.cards.indices.contains(state.cardIndex) ? state.cards[state.cardIndex].item : nil
+        }
+        return hoveredItem.flatMap(listItem(titled:))
+    }
+
+    /// The List item with this title: the day's, or while searching, a result's.
     private func listItem(titled title: String) -> Feed.Item? {
-        if let item = day?.sections.lazy.flatMap(\.items).first(where: { $0.title == title }) { return item }
-        guard searchResults != nil else { return nil }
-        return feed?.days.lazy.flatMap(\.sections).flatMap(\.items).first { $0.title == title }
+        if let results = searchResults { return results.first { $0.card.item.title == title }?.card.item }
+        return day?.sections.lazy.flatMap(\.items).first { $0.title == title }
     }
 
     /// `item` as a card of its own day, for dragging it out: the day shown,
     /// or for a search result, the day it's from.
     func card(for item: Feed.Item) -> Card? {
         if let card = cards.first(where: { $0.item == item }) { return card }
-        return feed?.days.lazy.flatMap(\.cards).first { $0.item == item }
+        return searchResults?.first { $0.card.item == item }?.card
     }
 
-    // MARK: Search the week
+    // MARK: Bookmarks
 
-    /// What ⌘F finds for what's typed: every day in the feed, newest first.
-    /// Nil until something is typed or a section chosen, when List shows the day as it is.
+    /// Reads the saved bookmarks, once: the first time the day opens, not at launch.
+    private func readBookmarks() {
+        guard !hasReadBookmarks else { return }
+        hasReadBookmarks = true
+        guard let bookmarkStore else { return }
+        let saved = bookmarkStore.load()
+        if !saved.all.isEmpty { bookmarks = saved }
+        DebugHooks.log("bookmarks read: \(saved.all.count)")
+    }
+
+    func isBookmarked(_ item: Feed.Item) -> Bool { bookmarks.contains(item) }
+
+    /// Removed just now, its row still here with Undo.
+    func isRemovedBookmark(_ item: Feed.Item) -> Bool {
+        removedBookmarks.contains { $0.id == item.url }
+    }
+
+    /// The bookmark icon, ⌘D, the right-click menu, and Undo: bookmarks the
+    /// item, or removes its bookmark, and saves it straight away. If it can't be
+    /// saved it stays as it was, so the icon never says something that won't last.
+    func toggleBookmark(_ item: Feed.Item) {
+        readBookmarks()
+        let before = (bookmarks, removedBookmarks)
+        if let bookmark = bookmarks.remove(item) {
+            if isSearching, searchScope == .bookmarks || day(of: item) == nil { removedBookmarks.append(bookmark) }
+        } else if let index = removedBookmarks.firstIndex(where: { $0.id == item.url }) {
+            bookmarks.add(removedBookmarks.remove(at: index))
+        } else if let day = day(of: item), let card = day.cards.first(where: { $0.item.url == item.url }) {
+            bookmarks.add(Bookmark(card, date: day.date, added: now()))
+        } else {
+            return
+        }
+        if let bookmarkStore, !bookmarkStore.save(bookmarks) {
+            (bookmarks, removedBookmarks) = before
+            NSSound.beep()
+            NSLog("couldn't save the bookmarks")
+        }
+        DebugHooks.log("bookmarked \(isBookmarked(item)) count=\(bookmarks.all.count) removed=\(removedBookmarks.count)")
+    }
+
+    private func day(of item: Feed.Item) -> Feed.Day? {
+        feed?.days.first { $0.sections.contains { $0.items.contains { $0.url == item.url } } }
+    }
+
+    /// ⌘D: bookmarks the List item under the pointer, or the card in front, or
+    /// removes its bookmark. False when there's neither, so the key goes on.
+    func bookmarkForKeyboard() -> Bool {
+        guard let item = keyboardItem else { return false }
+        toggleBookmark(item)
+        return true
+    }
+
+    /// Bookmarks are what List shows.
+    var isShowingBookmarks: Bool { isSearching && searchScope == .bookmarks }
+    /// In Bookmarks with none kept, nor any just removed, whose rows stay for Undo.
+    var hasNothingBookmarked: Bool { isShowingBookmarks && bookmarks.all.isEmpty && removedBookmarks.isEmpty }
+
+    /// The bookmark button, B, or Bookmarks in the menu: all of them in List,
+    /// from Cards too, with the caret in the field to search them.
+    func showBookmarks() {
+        guard feed != nil else { return }
+        if mode != .expanded { expand() }
+        guard mode == .expanded else { return }
+        if !isShowingBookmarks {
+            endSearch()
+            let view = viewMode
+            startSearch(in: .bookmarks)
+            viewBeforeBookmarks = view
+            scrollListToTop()
+        } else {
+            startSearch(in: .bookmarks)
+        }
+    }
+
+    /// Esc in the field, "‹ Fri" and the bookmark button again: from Bookmarks,
+    /// back to the day in the view it was in; from the news search, the day.
+    func closeSearch() {
+        // The switch to Cards ends the search once they're built, so the List
+        // doesn't show the day for a moment on the way.
+        if viewBeforeBookmarks == .cards { switchView(to: .cards) }
+        // No switch to wait for: it was List, or hadn't left Cards yet
+        if preparedView != .cards { endSearch() }
+    }
+
+    // MARK: Search the news
+
+    /// What ⌘F finds for what's typed: every day in the feed and the older
+    /// bookmarks, the closest match first. Nil until something is typed or a
+    /// section chosen, when List shows the day as it is. In Bookmarks, only
+    /// bookmarks, and all of them until then.
     var searchResults: [WeekSearch.Result]? {
         guard isSearching, let feed else { return nil }
         if let searchMemo, searchMemo.query == searchQuery, searchMemo.section == searchSection, searchMemo.feed == feed { return searchMemo.results }
-        let results = WeekSearch.results(in: feed, for: searchQuery, section: searchSection)
+        // Just opened: nothing to make ready yet
+        if searchScope == .week, searchSection == nil, searchQuery.allSatisfy(\.isWhitespace) { return nil }
+        if searchIndex?.feed != feed {
+            // Ones just removed too, as their rows stay
+            let shown = Bookmarks(bookmarks.all + removedBookmarks).all
+            searchIndex = (feed, WeekSearch.Index(feed: feed, bookmarks: shown, scope: searchScope))
+        }
+        let results = searchIndex?.index.results(for: searchQuery, section: searchSection)
         searchMemo = (searchQuery, searchSection, feed, results)
         return results
     }
 
-    /// The chosen section's colour, for its dot in the search field.
-    var searchSectionMark: String? {
-        feed?.days.lazy.flatMap(\.sections).first { $0.heading == self.searchSection }?.mark
+    /// The sections the search can be narrowed to: the feed's, or the bookmarks'.
+    var searchSections: [WeekSearch.SectionChoice] {
+        guard let feed else { return [] }
+        return isShowingBookmarks ? WeekSearch.sections(of: bookmarks.all, in: feed) : WeekSearch.sections(in: feed)
     }
 
-    /// ⌘F, or Search the Week… from the menu: opens the field over List, from
-    /// Cards too, with the caret in it. Pressed again, it selects what's typed.
-    func startSearch() {
+    /// The chosen section's colour, for its dot in the search field.
+    var searchSectionMark: String? {
+        guard let searchSection else { return nil }
+        return feed?.days.lazy.flatMap(\.sections).first { $0.heading == searchSection }?.mark
+            ?? bookmarks.all.first { $0.section.heading == searchSection }?.section.mark
+    }
+
+    /// Show more, at the end of a long list of results.
+    func showMoreResults() {
+        resultLimit += Self.resultPage
+    }
+
+    /// Search the News from the menu: every day, from Bookmarks too.
+    func searchTheNews() {
+        if isShowingBookmarks { endSearch() }
+        startSearch()
+    }
+
+    /// ⌘F: opens the field over List, from Cards too, with the caret in it.
+    /// Pressed again, it selects what's typed, and in Bookmarks stays there.
+    func startSearch(in scope: WeekSearch.Scope = .week) {
         guard feed != nil else { return }
         if mode != .expanded { expand() }
         guard mode == .expanded else { return }
-        closeWhatsNew()
+        closeCover()
         closeSheet()
         if viewMode != .list { switchView(to: .list) }
         if !isSearching {
+            searchScope = scope
             isSearching = true
-            DebugHooks.log("search open")
+            DebugHooks.log("search open \(scope)")
         }
         searchFocus += 1
+    }
+
+    func searchFieldMade(_ field: NSTextField) {
+        searchFields.add(field)
+        searchField = field
+    }
+
+    /// A field went away. If another is still up, it takes over the keys, and
+    /// the caret after what's typed: without this, typing went nowhere.
+    func searchFieldRemoved(_ field: NSTextField) {
+        searchFields.remove(field)
+        guard searchField === field else { return }
+        searchField = searchFields.allObjects.first { $0.window != nil }
+        guard isSearching, searchField != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isSearching, let field = self.searchField, let window = field.window else { return }
+            field.stringValue = self.searchQuery
+            window.makeFirstResponder(field)
+            field.currentEditor()?.selectedRange = NSRange(location: (self.searchQuery as NSString).length, length: 0)
+        }
     }
 
     /// What's typed, as it changes. The List goes back to its top for the new results.
@@ -801,36 +1109,45 @@ final class NotchModel: ObservableObject {
         searchChanged()
     }
 
-    private func searchChanged() {
+    private func scrollListToTop() {
         listScrollTarget = nil
-        if let scroll = listScrollView {
-            scroll.contentView.setBoundsOrigin(.zero)
-            scroll.reflectScrolledClipView(scroll.contentView)
-        }
+        guard let scroll = listScrollView else { return }
+        scroll.contentView.setBoundsOrigin(.zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private func searchChanged() {
+        resultLimit = Self.resultPage
+        scrollListToTop()
         DebugHooks.log("search \"\(searchQuery)\" section=\(searchSection ?? "all") results=\(searchResults.map { "\($0.count)" } ?? "day")")
     }
 
-    /// Esc in the field, or anything that leaves List: the day again.
+    /// Anything that leaves the search, or List: the day again.
     func endSearch() {
         guard isSearching else { return }
         isSearching = false
         searchQuery = ""
         searchSection = nil
+        searchScope = .week
+        resultLimit = Self.resultPage
+        removedBookmarks = []
+        viewBeforeBookmarks = nil
+        searchIndex = nil
         searchMemo = nil
         DebugHooks.log("search closed")
     }
 
     /// Return while searching: the result at the top of the List, where ↑ and ↓
     /// bring them, as a click on it would.
-    func openSearchResultForKeyboard() {
-        guard mode == .expanded, viewMode == .list, whatsNew == nil, let results = searchResults, !results.isEmpty else { return }
+    func openSearchResultForKeyboard(keepingPanel: Bool) {
+        guard mode == .expanded, viewMode == .list, !isCovered, let results = searchResults, !results.isEmpty else { return }
         let offset = (listScrollTarget ?? listScrollView?.contentView.bounds.origin.y) ?? 0
         let top = results.enumerated()
             .compactMap { index, result in listItemFrames[result.card.item.title].map { (index, $0) } }
             .filter { $0.1.maxY > offset + CGFloat(ListKeyScroll.margin) }
             .min { $0.1.minY < $1.1.minY }?.0 ?? 0
         DebugHooks.log("return opens result \(top + 1) of \(results.count)")
-        open(results[top].card.item.url)
+        open(results[top].card.item.url, keepingPanel: keepingPanel)
     }
 
     private func copy(_ text: String, mark: Copied?) {
@@ -840,12 +1157,7 @@ final class NotchModel: ObservableObject {
         guard let mark else { return }
         copied = mark
         copiedTimer?.cancel()
-        copiedTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, !Task.isCancelled else { return }
-            self.copied = nil
-            self.copiedTimer = nil
-        }
+        copiedTimer = after(2) { $0.copied = nil }
     }
 
     /// Starts dragging `card` out of the notch, from the mouse drag being
@@ -897,21 +1209,16 @@ final class NotchModel: ObservableObject {
         // it: following it there redrew the panel, and with it the open menu,
         // on every row crossed. The hover catches up when the menu closes.
         guard !isMenuOpen else { return }
-        // Under What's New the rows are covered: none is hovered, until it closes.
-        let hit = whatsNew != nil ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
+        // Under What's New or the shortcuts the rows are covered: none is hovered, until they close.
+        let hit = isCovered ? nil : listPointer.flatMap { point in listItemFrames.first { $0.value.contains(point) }?.key }
         if hit != hoveredItem { hoveredItem = hit }
-    }
-
-    /// A link in the panel: opens the URL and hides the panel.
-    func follow(_ url: URL) {
-        open(url)
     }
 
     // MARK: Release schedule
 
     /// Applies the local 9:00 AM release gate to `rawFeed`, updates `waitingStatus`,
-    /// pushes any newly released days into `state`, and arms the release/midnight/idle timers.
-    private func reconcileRelease() {
+    /// pushes any newly released days into `state`, popping if one is due, and arms the release/midnight/idle timers.
+    func popIfDue() {
         guard let rawFeed else { return }
         let currentNow = now()
         let currentCal = calendar()
@@ -922,10 +1229,14 @@ final class NotchModel: ObservableObject {
             DebugHooks.log("waitingStatus=\(snapshot.waitingStatus?.label ?? "none") isYesterday=\(snapshot.waitingStatus?.isYesterday ?? false)")
         }
 
-        let visibleCanPop = canPop() && isUserPresent()
+        let visibleCanPop = canPop() && isUserPresent
         if let visible = snapshot.visible {
             if state.feed != visible {
                 mutate { $0.receive(visible, canPop: visibleCanPop) }
+                // Items that have left the feed have no rows any more, unless
+                // they're bookmarked, or were until just now.
+                let shown = Set(visible.days.lazy.flatMap(\.sections).flatMap(\.items) + (bookmarks.all + removedBookmarks).map(\.item))
+                itemMarks = itemMarks.filter { shown.contains($0.key) }
             } else {
                 mutate { $0.popIfDue(canPop: visibleCanPop) }
             }
@@ -933,35 +1244,26 @@ final class NotchModel: ObservableObject {
 
         scheduleReleaseTimer(for: snapshot.nextRelease, from: currentNow)
         scheduleMidnightTimer(from: currentNow, calendar: currentCal)
-        syncIdleRetry()
     }
 
     private func scheduleReleaseTimer(for target: Date?, from currentNow: Date) {
         releaseTimer?.cancel()
-        releaseTimer = nil
         guard let target else { return }
         let delay = max(target.timeIntervalSince(currentNow), 0)
         DebugHooks.log("release held until \(target.formatted(.iso8601)) (\(Int(delay / 60)) min)")
-        releaseTimer = Task { [weak self] in
-            // Continuous clock counts time asleep, so a Mac asleep past 9:00 AM
-            // fires immediately on wake.
-            try? await Task.sleep(for: .seconds(delay), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.releaseTimer = nil
-            self.reconcileRelease()
+        releaseTimer = after(delay) {
+            $0.releaseTimer = nil
+            $0.popIfDue()
         }
     }
 
     private func scheduleMidnightTimer(from currentNow: Date, calendar: Calendar) {
         midnightTimer?.cancel()
-        midnightTimer = nil
         guard let nextMidnight = PopPolicy.nextMidnight(after: currentNow, calendar: calendar) else { return }
         let delay = max(nextMidnight.timeIntervalSince(currentNow), 1)
-        midnightTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.midnightTimer = nil
-            self.reconcileRelease()
+        midnightTimer = after(delay) {
+            $0.midnightTimer = nil
+            $0.popIfDue()
         }
     }
 
@@ -969,7 +1271,7 @@ final class NotchModel: ObservableObject {
     /// every 60 seconds (in addition to wake/unlock events) so sitting down at
     /// 9:02 AM fires promptly without burning CPU when nothing is pending.
     private func syncIdleRetry() {
-        let needsIdleRetry = state.phase == .unreadPill(pendingPeek: true) && canPop() && !isUserPresent()
+        let needsIdleRetry = state.phase == .unreadPill(pendingPeek: true) && canPop() && !isUserPresent
         if !needsIdleRetry {
             idleRetryTimer?.cancel()
             idleRetryTimer = nil
@@ -977,11 +1279,9 @@ final class NotchModel: ObservableObject {
         }
         guard idleRetryTimer == nil else { return }
         DebugHooks.log("peek held while idle (idle=\(Int(Self.idleSeconds()))s); checking again in 60s")
-        idleRetryTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60), clock: .continuous)
-            guard let self, !Task.isCancelled else { return }
-            self.idleRetryTimer = nil
-            self.reconcileRelease()
+        idleRetryTimer = after(60) {
+            $0.idleRetryTimer = nil
+            $0.popIfDue()
         }
     }
 
@@ -995,14 +1295,17 @@ final class NotchModel: ObservableObject {
 
     private func clearCopiedPrompt() {
         copiedTimer?.cancel()
-        copiedTimer = nil
         if copied != nil { copied = nil }
     }
 
-    func setHiddenSettled(_ settled: Bool) {
-        let next = settled && mode == .hidden
-        guard isHiddenSettled != next else { return }
-        isHiddenSettled = next
+    /// Runs `action` after `seconds`, unless cancelled. The continuous clock counts
+    /// time asleep, so a Mac asleep past 9:00 AM catches up on wake.
+    private func after(_ seconds: TimeInterval, _ action: @escaping @MainActor (NotchModel) -> Void) -> Task<Void, Never> {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds), clock: .continuous)
+            guard let self, !Task.isCancelled else { return }
+            action(self)
+        }
     }
 
     private func mutate(caller: String = #function, _ transition: (inout NotchState) -> [NotchState.Effect]) {
@@ -1015,8 +1318,12 @@ final class NotchModel: ObservableObject {
         if next.mode != .hidden && isHiddenSettled {
             isHiddenSettled = false
         }
+        let modeChanged = next.mode != state.mode
         state = next
-        if state.mode != .expanded, whatsNew != nil { closeWhatsNew() }
+        // After `state`, never before: storing it can lay the views out with the
+        // old mode, and the new count would then be drawn ahead of the opening.
+        if modeChanged && watchesOpening { watchedOpenings += 1 }
+        if state.mode != .expanded { closeCover() }
         if state.phase != before {
             DebugHooks.log("phase \(before) -> \(state.phase) (mode=\(state.mode)) from \(caller)")
         }
@@ -1030,22 +1337,26 @@ final class NotchModel: ObservableObject {
                 startPeekTimer()
             case .cancelPeekTimer:
                 peekTimer?.cancel()
-                peekTimer = nil
-            case .openURL(let url):
-                guard url.isSafeHTTPS else { break }
-                DebugHooks.log("open \(url.absoluteString)")
-                NSWorkspace.shared.open(url)
+            case .openURL(let url, let inBackground):
+                DebugHooks.log("open \(url.absoluteString)\(inBackground ? " in the background" : "")")
+                if inBackground {
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.activates = false
+                    willOpenInBackground?(url)
+                    NSWorkspace.shared.open(url, configuration: configuration)
+                } else {
+                    NSWorkspace.shared.open(url)
+                }
             }
         }
+        syncIdleRetry()
     }
 
     private func startPeekTimer() {
         peekTimer?.cancel()
-        peekTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12))
-            guard let self, !Task.isCancelled else { return }
-            self.peekTimer = nil
-            self.mutate { $0.peekTimerFired(isPointerOverPanel: self.isPointerOverPanel()) }
+        peekTimer = after(12) { model in
+            model.peekTimer = nil
+            model.mutate { $0.peekTimerFired(isPointerOverPanel: model.isPointerOverPanel()) }
         }
     }
 
@@ -1061,7 +1372,7 @@ final class NotchModel: ObservableObject {
     /// A model frozen in one state, for rendering snapshots.
     static func preview(
         feed: Feed,
-        mode: Mode,
+        mode: NotchMode,
         viewMode: ViewMode,
         cardIndex: Int = 0,
         dayIndex: Int = 0,
@@ -1075,9 +1386,16 @@ final class NotchModel: ObservableObject {
         textSize: TextSize = .default,
         textSizeLimit: TextSize.Limit? = nil,
         whatsNew: WhatsNew.Sheet? = nil,
+        shortcutsSheet: Bool = false,
+        update: UpdateOffer? = nil,
+        updateSheet: Bool = false,
+        installStep: Updates.InstallStep? = nil,
         shortcutHints: Bool = false,
         search: String? = nil,
-        searchSection: String? = nil
+        searchSection: String? = nil,
+        searchScope: WeekSearch.Scope = .week,
+        bookmarks: [Bookmark] = [],
+        removedBookmarks: [Bookmark] = []
     ) -> NotchModel {
         let defaults = UserDefaults(suiteName: "daily-preview")!
         defaults.removePersistentDomain(forName: "daily-preview")
@@ -1100,13 +1418,31 @@ final class NotchModel: ObservableObject {
             model.draggedItem = model.cards[draggedCard].item
         }
         if let whatsNew { model.whatsNew = whatsNew }
+        model.showsShortcutsSheet = shortcutsSheet
+        if let update {
+            let updates = Updates(preferences: preferences, today: { "" })
+            updates.pretend(update, step: installStep)
+            model.updates = updates
+            model.showsUpdateSheet = updateSheet
+        }
         if let search {
             model.isSearching = true
             model.searchQuery = search
             model.searchSection = searchSection
+            model.searchScope = searchScope
         }
+        model.bookmarks = Bookmarks(bookmarks)
+        model.removedBookmarks = removedBookmarks
         model.showShortcutHints(shortcutHints)
         return model
     }
     #endif
+}
+
+extension NSEvent.ModifierFlags {
+    /// ⌥ and no other modifier: a click, Space or Return that opens a post then
+    /// keeps the panel open. (⌘1–⌘9 take ⌥ as well as their ⌘.)
+    var isOptionAlone: Bool {
+        intersection([.command, .shift, .option, .control]) == .option
+    }
 }

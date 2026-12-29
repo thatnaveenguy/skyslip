@@ -46,7 +46,7 @@ const clamp = x => Math.max(0, Math.min(1, x))
 const easeOut = x => 1 - Math.pow(1 - clamp(x), 4)
 const easeInOut = x => { x = clamp(x); return x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2 }
 const lerp = (a, b, k) => a + (b - a) * k
-const ramp = (t, start, dur, ease = easeOut) => ease((t - start) / dur)
+const ramp = (t, start, dur) => easeOut((t - start) / dur)
 
 const shape = [[0, "notch"], [1.2, "pill"], [3.6, "peek"], [6.3, "list"], [8.8, "cards"], [19.3, "notch"]]
 const GROW = 0.75
@@ -128,9 +128,10 @@ function keys(get, eps) {
 }
 const fmt = (x, d) => { const s = x.toFixed(d).replace(/\.?0+$/, ""); return s === "-0" ? "0" : s }
 const kt = ks => ks.map(([t]) => fmt(t, 4)).join(";")
-const anim = (attr, ks, d = 2, map = v => fmt(v, d)) => {
-  if (ks.every(([, v]) => map(v) === map(ks[0][1]))) return { static: map(ks[0][1]), el: "" }
-  return { static: map(ks[0][1]), el: `<animate attributeName="${attr}" dur="${DUR}s" repeatCount="indefinite" keyTimes="${kt(ks)}" values="${ks.map(([, v]) => map(v)).join(";")}"/>` }
+const anim = (attr, ks, d = 2) => {
+  const values = ks.map(([, v]) => fmt(v, d))
+  if (values.every(v => v === values[0])) return { static: values[0], el: "" }
+  return { static: values[0], el: `<animate attributeName="${attr}" dur="${DUR}s" repeatCount="indefinite" keyTimes="${kt(ks)}" values="${values.join(";")}"/>` }
 }
 const animT = (type, ks, map) =>
   `<animateTransform attributeName="transform" type="${type}" dur="${DUR}s" repeatCount="indefinite" keyTimes="${kt(ks)}" values="${ks.map(([, v]) => map(v)).join(";")}"/>`
@@ -174,8 +175,7 @@ for (const n of names) {
 // Pointer position needs x and y at the same keyTimes: union of both.
 const pkx = keys(s => s.px, 0.1), pky = keys(s => s.py, 0.1)
 const pTimes = [...new Set([...pkx, ...pky].map(([t]) => t))].sort((a, b) => a - b)
-const pIdx = pTimes.map(t => Math.round(t * (frames.length - 1)))
-const pointerMove = `<animateTransform attributeName="transform" type="translate" dur="${DUR}s" repeatCount="indefinite" keyTimes="${pTimes.map(t => fmt(t, 4)).join(";")}" values="${pIdx.map(i => fmt(frames[i].px - 1, 1) + " " + fmt(frames[i].py - 1, 1)).join(";")}"/>`
+const pointerMove = animT("translate", pTimes.map(t => [t, frames[Math.round(t * (frames.length - 1))]]), f => fmt(f.px - 1, 1) + " " + fmt(f.py - 1, 1))
 const po = anim("opacity", keys(s => s.po, 0.004), 3)
 const ro = anim("opacity", keys(s => s.ro, 0.004), 3)
 const rs = keys(s => s.rs, 0.01)

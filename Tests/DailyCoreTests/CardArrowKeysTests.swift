@@ -3,19 +3,14 @@ import XCTest
 
 final class CardArrowKeysTests: XCTestCase {
     func testUpBringsTheNextCardByDefault() {
-        let name = "daily-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        let preferences = Preferences(defaults: defaults)
+        let preferences = Preferences(defaults: freshDefaults())
         XCTAssertEqual(preferences.cardArrowKeys, .upForNext)
         XCTAssertEqual(preferences.cardArrowKeys.move(for: .up), .next)
         XCTAssertEqual(preferences.cardArrowKeys.move(for: .down), .previous)
     }
 
     func testSwappingIsRemembered() {
-        let name = "daily-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        let defaults = freshDefaults()
         Preferences(defaults: defaults).cardArrowKeys = .downForNext
         let reopened = Preferences(defaults: defaults)
         XCTAssertEqual(reopened.cardArrowKeys, .downForNext)

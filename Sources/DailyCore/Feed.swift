@@ -19,7 +19,7 @@ public extension URL {
     }
 }
 
-/// The last week of the Daily AI news, as published at
+/// The latest days of the Daily AI news, as published at
 /// `Preferences.defaultFeedURL` (built from `daily/` by `scripts/daily/build.mjs`).
 public struct Feed: Codable, Equatable, Sendable {
     /// The newest format this app understands. The feed only bumps it for a
@@ -27,8 +27,11 @@ public struct Feed: Codable, Equatable, Sendable {
     public static let supportedVersion = 1
 
     public var version: Int
-    /// Up to seven days, newest first.
+    /// As many days as the feed has, newest first.
     public var days: [Day]
+    /// The latest released version of the app ("1.0.12"), so a new one is noticed
+    /// with the news (`UpdateAnnouncement`). Missing when the feed couldn't tell.
+    public var appVersion: String?
 
     public struct Day: Codable, Equatable, Sendable, Identifiable {
         /// `YYYY-MM-DD`
@@ -58,7 +61,7 @@ public struct Feed: Codable, Equatable, Sendable {
     public struct Section: Codable, Equatable, Sendable, Identifiable {
         public var heading: String
         /// Four shades of the section's colour (base, lighter, deeper, palest or deepest).
-        /// Cards cycles through them, like the blog.
+        /// Cards cycles through them.
         public var shades: [String]
         /// The text colour that reads on every shade.
         public var ink: String
@@ -68,13 +71,12 @@ public struct Feed: Codable, Equatable, Sendable {
         public var accent: String?
         /// The colour of the section's bullet in List and Peek, and of its wing on the pill.
         public var mark: String { accent ?? shades.first ?? "#8B949E" }
-        /// The section's colour bright enough to read on its own dark posters: the
-        /// mark at OKLCH lightness 0.82, a little more saturated. A prompt card's
+        /// The section's mark, bright enough to read on its own dark posters. A prompt card's
         /// "Show full prompt" and its sheet's Copy prompt button are set in it.
-        public var highlight: RGB { RGB(hex: mark).withLightness(0.82, chromaScale: 1.15) }
+        public var highlight: RGB { RGB(hex: mark).highlight }
         /// Dark text on a light colour (Builders' orange, Product launches' yellow).
         /// Its posters aren't darkened and its text isn't faded, as either would take
-        /// dark text below 4.5:1, as on the blog.
+        /// dark text below 4.5:1.
         public var hasDarkInk: Bool { RGB(hex: ink).luminance < 0.5 }
         public var items: [Item]
         public var id: String { heading }
@@ -101,7 +103,7 @@ public struct Feed: Codable, Equatable, Sendable {
         public var promptText: String { title.replacingOccurrences(of: "`", with: "") }
 
         /// The whole post as Copy puts it on the clipboard, without the
-        /// backticks that mark code, as the blog's Copy does. A story is its
+        /// backticks that mark code, A story is its
         /// headline and gist, who posted it, and the post's link:
         ///
         ///     Headline. Gist. (@handle)
@@ -160,7 +162,7 @@ public struct Feed: Codable, Equatable, Sendable {
             clean.sections = safeSections
             return clean
         }
-        return Feed(version: version, days: safeDays)
+        return Feed(version: version, days: safeDays, appVersion: appVersion)
     }
 
     /// Today's news: the newest day. What the pill and the pop are about.
@@ -187,18 +189,18 @@ public struct Card: Identifiable, Equatable, Sendable {
     /// How many items the day has.
     public let dayCount: Int
 
-    /// "9 / 10": one count through the whole day, as on the blog, so the 9th
+    /// "9 / 10": one count through the whole day, so the 9th
     /// card says where it is in the day rather than in its section.
     public var position: String { "\(id + 1) / \(dayCount)" }
     /// "09": the big faint number on the poster.
     public var number: String { String(format: "%02d", id + 1) }
     /// A long section cycles through its four shades, so each card changes colour
-    /// but stays its section's colour (the blog's `nth-child(4n + …)` rule).
+    /// but stays its section's colour.
     public var shade: String {
         guard !section.shades.isEmpty else { return "#000000" }
         return section.shades[indexInSection % section.shades.count]
     }
-    /// The poster's colour: the shade darkened as in the blog's dark mode, except
+    /// The poster's colour: the shade darkened, except
     /// under dark text, where darkening would leave the text hard to read.
     public var poster: RGB {
         let colour = RGB(hex: shade)
