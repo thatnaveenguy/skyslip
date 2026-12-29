@@ -4817,6 +4817,165 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-29",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Poteto says three elemental skills are enough to let coding agents make decisions on your behalf: /design-principles, /project-goals and /empirical-research.",
+              "hook": "Write down durable principles and measurable goals, then have agents test new ideas against them. Stay in the loop early and eval them as they grow.",
+              "body": "He uses them in a new project and predicts that in 2027 these three are probably all you will need for more autonomous agents. 15.1k likes, 582 replies, 18.7k bookmarks.",
+              "links": [
+                {
+                  "label": "Poteto's post",
+                  "url": "https://x.com/poteto/status/2137630422595231887"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt broke a working AI eval into six parts, starting from 20 real failures pulled from your support or operations queue.",
+              "hook": "Expert-agreed answers, the agent's live tools, code or rubric graders, a check of the real system record, a scorecard, and every live failure added back.",
+              "body": "He notes the test itself can be broken: one research benchmark score went from 42% to 95% once grading and setup were fixed. 79 likes, 34 replies, 72 bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2137463312854167746"
+                }
+              ]
+            },
+            {
+              "headline": "Anthropic removed a fraud-prevention device check from Claude Desktop after users reverse-engineered it and objected.",
+              "hook": "It ran 15–27 December on under 10% of Free, Pro, Max and Ultra accounts, not Team or Enterprise. Anthropic says it read no chats and is deleting the data.",
+              "body": "Anthropic's help article admits the code was broader than the test needed and could have allowed access to data it did not collect; updating Claude Desktop removes the inactive code. Community reverse-engineering claims of 136 collected fields are unverified. Addy Osmani's update: 932 likes, 636 replies. Gergely Orosz's critical post: 9.0k likes.",
+              "links": [
+                {
+                  "label": "Addy Osmani's post",
+                  "url": "https://x.com/addyosmani/status/2137717905844519226"
+                },
+                {
+                  "label": "Anthropic's help article",
+                  "url": "https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude"
+                },
+                {
+                  "label": "Gergely Orosz's post",
+                  "url": "https://x.com/GergelyOrosz/status/2137509371512811597"
+                }
+              ]
+            },
+            {
+              "headline": "Riley Brown recorded a 40-minute walkthrough of editing video with Codex, Claude Code, Antigravity and Grok Build from one T3 Code interface.",
+              "hook": "He matches each editing task to the best model, keeps the same workflow when new models drop, and edits from his phone with versions tracked in v2.",
+              "body": "Six reasons with timestamps; video not watched in full. 607 likes, 69 replies, 1.0k bookmarks.",
+              "links": [
+                {
+                  "label": "Riley Brown's post",
+                  "url": "https://x.com/rileybrown/status/2137649028879859923"
+                }
+              ]
+            },
+            {
+              "headline": "Chris Tate added server rendering to json-render, a framework for building pages with AI from a component catalog.",
+              "hook": "Works with React, Next.js, TanStack Start, Vue, Svelte and Solid, keeps pages on-brand through your design system, and ships no client JavaScript unless needed.",
+              "body": "He pitches it as letting anyone on a team build pages with AI and publish on save without a deploy. 91 likes, 5 replies, 58 bookmarks.",
+              "links": [
+                {
+                  "label": "Chris Tate's post",
+                  "url": "https://x.com/ctatedev/status/2137726243307188563"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "OpenAI's Codex Cloud can now build and live-preview iPhone and iPad apps, from desktop or from your phone.",
+              "hook": "Describe the app, interact with a live preview beside the chat and iterate, with no Xcode setup. Available on ChatGPT Plus, Pro and Business plans.",
+              "body": "Select a cloud environment in Codex to start. 20.0k likes, 752 replies, 10.3k bookmarks.",
+              "links": [
+                {
+                  "label": "OpenAI Developers' post",
+                  "url": "https://x.com/OpenAIDevs/status/2137619257206976604"
+                }
+              ]
+            },
+            {
+              "headline": "Vercel launched Auto Routing on AI Gateway in public beta, exposed as the model ID `vercel/auto`.",
+              "hook": "Each request is rated Light, Standard, Advanced or Frontier and sent to that tier's best model by capability, then cache-adjusted price.",
+              "body": "Routing is cache-aware and keeps warm prompt caches; the `vercel/decision` model only rates requests and never answers them, and every routing decision is logged. Changelog dated 26 December. 265 likes, 111 bookmarks.",
+              "links": [
+                {
+                  "label": "Vercel's post",
+                  "url": "https://x.com/vercel_dev/status/2137555133374374261"
+                },
+                {
+                  "label": "Vercel changelog",
+                  "url": "https://vercel.com/changelog/auto-routing-now-available-on-ai-gateway"
+                }
+              ]
+            },
+            {
+              "headline": "Cloudflare introduced Autonomous WAF, which spots attacks from AI agents by watching traffic patterns over minutes instead of single requests.",
+              "hook": "It flags agentic scanning that matches no signature, alerts you and recommends a blocking rule. Closed beta for Enterprise; it blocks nothing by default.",
+              "body": "Built for agentic offensive frameworks that rotate IPs and tools; blog post dated 22 December, promoted on X this week. 169 likes, 36 replies, 96 bookmarks.",
+              "links": [
+                {
+                  "label": "Cloudflare's post",
+                  "url": "https://x.com/Cloudflare/status/2137485346610844143"
+                },
+                {
+                  "label": "Cloudflare blog",
+                  "url": "https://cfl.re/3Y4ipm3"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Nicolas Bustamante argued that AI-powered buyouts of slow-growing SaaS companies, Bending Spoons-style, are inevitable.",
+              "hook": "Thousands of overfunded SaaS firms still have real products and recurring revenue. A bad VC bet can become a great buyout once AI cuts costs.",
+              "body": "He quoted a clip where Luca Ferrari says Evernote went from about 350 people to about 20 after acquisition while moving faster. 860 likes, 46 replies, 623 bookmarks.",
+              "links": [
+                {
+                  "label": "Nicolas Bustamante's post",
+                  "url": "https://x.com/nicbstme/status/2137451336840921253"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Steve Ruiz",
+              "likes": 58,
+              "prompt": "find 100 meaningful improvements to this repo that you're certain you can land safely without requiring a review, then implement and land them all",
+              "setup": "For a holiday lull when you have tokens to spare and a repo with good tests.",
+              "why": "A blunt way to turn spare agent capacity into a batch of small, safe fixes. Only safe if your tests and CI can actually catch regressions.",
+              "links": [
+                {
+                  "label": "Steve Ruiz's post",
+                  "url": "https://x.com/steveruizok/status/2137678746815508880"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
