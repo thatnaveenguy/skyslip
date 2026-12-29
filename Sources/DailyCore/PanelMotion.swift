@@ -27,6 +27,30 @@ public enum PanelMotion {
     }
 }
 
+/// Whether the panel's animation finished, from looks at how far it has got.
+/// SwiftUI's animation clock can fail to run, which leaves the views on the
+/// animation's first frame, or part-way. Only two looks in a row with no
+/// movement between them count as stalled: right after the views took long to
+/// build, one look can come before the first frame.
+public struct MotionWatch: Equatable, Sendable {
+    public enum Verdict: Equatable, Sendable { case arrived, unsure, stalled }
+
+    /// The wait between looks: several frames, even at 30 a second.
+    public static let interval: Double = 0.1
+    /// Close enough to have finished: under a point of the panel's size.
+    static let tolerance: Double = 0.001
+
+    private var last: Double?
+
+    public init() {}
+
+    public mutating func look(at progress: Double, target: Double) -> Verdict {
+        if abs(progress - target) < Self.tolerance { return .arrived }
+        defer { last = progress }
+        return progress == last ? .stalled : .unsure
+    }
+}
+
 /// How long the pointer rests on the notch before the pill shows. A short
 /// wait means sweeping the pointer along the menu bar past the notch doesn't
 /// flash the pill; once it has shown, coming back soon after shows it at once,
