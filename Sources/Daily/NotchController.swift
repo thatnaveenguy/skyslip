@@ -1050,7 +1050,7 @@ final class NotchController {
             // What's new and the shortcuts sit over the day: Esc closes them, and
             // the keys that would move the day or card under them wait until they're gone.
             if model.isCovered {
-                if event.keyCode == 53 { model.closeCover() }
+                if event.keyCode == 53 { model.escapeCover() }
                 return true
             }
             switch KeyLetter.letter(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {

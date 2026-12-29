@@ -207,6 +207,27 @@ enum Snapshot {
             guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
         }
 
+        // An update: its button in both views and on an older day, then its
+        // sheet, in Menu Bar mode too, without notes, and installing.
+        let notes = WhatsNewNotes.shipped?.releases.first { $0.version == "1.0.11" }?.items ?? []
+        let ready = UpdateOffer(version: "1.0.12", notes: notes)
+        // name, view, day, offer, sheet, installing, placement
+        let updates: [(String, ViewMode, Int, UpdateOffer, Bool, Updates.InstallStep?, Placement)] = [
+            ("10a-update-button-cards", .cards, 0, ready, false, nil, .notch),
+            ("10b-update-button-list", .list, 0, ready, false, nil, .notch),
+            ("10c-update-button-older-day", .cards, min(2, oldest), ready, false, nil, .notch),
+            ("10c2-update-button-oldest-day", .cards, oldest, ready, false, nil, .notch),
+            ("10d-update-cards", .cards, 0, ready, true, nil, .notch),
+            ("10e-update-list", .list, 0, ready, true, nil, .notch),
+            ("10f-update-menubar", .cards, 0, ready, true, nil, .menuBar),
+            ("10g-update-no-notes", .list, 0, UpdateOffer(version: "1.0.12", notes: []), true, nil, .notch),
+            ("10h-update-installing", .cards, 0, ready, true, .downloading(percent: 45), .notch),
+        ]
+        for (name, viewMode, day, offer, sheet, step, placement) in updates {
+            let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, dayIndex: day, unread: false, placement: placement, update: offer, updateSheet: sheet, installStep: step)
+            guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
+        }
+
         // Dragging a story out: the one left behind in the notch, faded, and the
         // label that hangs under the pointer, drawn where the pointer might be
         // on its way to another app below the notch.

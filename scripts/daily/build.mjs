@@ -3,7 +3,8 @@
 //
 //   node scripts/daily/build.mjs          checks every day
 //   node scripts/daily/build.mjs <dir>    also writes the site into <dir>:
-//     latest.json   the last 7 days, which the app polls
+//     latest.json   the last 7 days, which the app polls, and $APP_VERSION, the
+//                   app's latest release, when it's set
 //     rss.xml       the last 14 days, for feed readers
 //     index.html    sends a visitor on to the product page
 //     CNAME, .nojekyll   for GitHub Pages
@@ -156,10 +157,13 @@ function entry(item) {
  * break a reader. Versions up to 1.0.9 refuse a day without a `url`, which its
  * title opens, and they read `earlier` as the day before these on the blog. The
  * blog has no days any more, so `url` is the product page and `earlier` is null.
+ * `appVersion` tells the app there's an update, so only name a version people can
+ * already download. Left out when it isn't X.Y.Z: the news never waits for it.
  */
-export function buildFeed(days, productPage) {
+export function buildFeed(days, productPage, appVersion) {
   return {
     version: 1,
+    ...(/^\d+\.\d+\.\d+$/.test(appVersion ?? "") && { appVersion }),
     days: days.slice(0, FEED_DAYS).map(day => ({
       date: day.date,
       url: productPage,
@@ -264,10 +268,10 @@ export function readProduct() {
   return { name: value("CFBundleName"), productPage: value("DailyProductPageURL") }
 }
 
-export function writeSite(out, days, product) {
+export function writeSite(out, days, product, appVersion) {
   const page = escape(product.productPage)
   const files = {
-    "latest.json": JSON.stringify(buildFeed(days, product.productPage)),
+    "latest.json": JSON.stringify(buildFeed(days, product.productPage, appVersion)),
     "rss.xml": buildRSS(days, product),
     "index.html":
       `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escape(product.name)}</title>` +
@@ -285,7 +289,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     const days = readDays(path.join(ROOT, "daily"))
     console.log(`${days.length} days are fine, the newest ${days[0].date}`)
     const out = process.argv[2]
-    if (out) writeSite(path.resolve(out), days, readProduct())
+    if (out) writeSite(path.resolve(out), days, readProduct(), process.env.APP_VERSION)
   } catch (error) {
     console.error(process.env.GITHUB_ACTIONS ? `::error::${error.message}` : error.message)
     process.exit(1)

@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
+
 ## 1.0.11
 
 - **Save posts for later.** Click the bookmark on any post to keep it for as long as you like. Press B to see everything you've saved. <!-- icon: bookmark -->

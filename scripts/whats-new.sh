@@ -3,7 +3,8 @@
 # ("What's New in …") and the top of each GitHub release.
 #
 #   scripts/whats-new.sh notes <version>   that version's lines as plain Markdown bullets,
-#                                          without the icon comments (for GitHub and the appcast)
+#                                          without the icon comments (for GitHub and Sparkle's own window)
+#   scripts/whats-new.sh lines <version>   the same lines with the comments, for the app's update sheet
 #   scripts/whats-new.sh stamp [version]   renames "## Next" to "## <version>" and starts an empty
 #                                          "## Next" above it. The version defaults to the next
 #                                          release's (scripts/next-version.sh). Run it on dev
@@ -30,6 +31,9 @@ case "${1:-}" in
     notes)
         section "${2:?usage: whats-new.sh notes <version>}" | strip_comments
         ;;
+    lines)
+        section "${2:?usage: whats-new.sh lines <version>}"
+        ;;
     stamp)
         version="${2:-$(scripts/next-version.sh)}"
         if [ -z "$(section Next)" ]; then
@@ -54,7 +58,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        echo "usage: whats-new.sh notes <version> | stamp [version] | check" >&2
+        echo "usage: whats-new.sh notes <version> | lines <version> | stamp [version] | check" >&2
         exit 2
         ;;
 esac

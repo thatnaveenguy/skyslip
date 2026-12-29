@@ -39,14 +39,15 @@
 	<string>https://github.com/thatnaveenguy/skyslip/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>Ec9oGxKpReKmv4+kjjOR2Xl1KpSo/m1nriHhA7zHRnM=</string>
-	<!-- Check once a day without asking first, download in the background and
-	     install silently once idle/locked (or when the app quits). -->
+	<!-- Check once a day without asking first. A newer version is offered in the
+	     panel, unless Automatic Updates is on (Updates.swift keeps it on for
+	     people who had the app when updates were always automatic). -->
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 	<key>SUAutomaticallyUpdate</key>
-	<true/>
+	<false/>
 	<!-- Check the signature before unpacking the download, not after. -->
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
