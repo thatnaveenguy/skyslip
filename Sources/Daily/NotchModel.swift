@@ -468,7 +468,7 @@ final class NotchModel: ObservableObject {
             do {
                 let result = try await client.fetch()
                 guard let self else { return }
-                DebugHooks.log("feed \(result.changed ? "changed" : "unchanged (304)"), newest fetched \(result.feed.latest.date)")
+                DebugHooks.log("feed \(result.changed ? "changed" : "unchanged"), newest fetched \(result.feed.latest.date)")
                 if result.changed || self.rawFeed == nil {
                     self.show(result.feed)
                 } else {
