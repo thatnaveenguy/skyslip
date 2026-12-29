@@ -1,7 +1,39 @@
 import Foundation
 
-/// Rejects HTTP redirects that downgrade or leave HTTPS.
-private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate {
+/// Downloads one reply in chunks and always finishes or cancels its task: a
+/// task left with an unread body stays in memory for the life of the app.
+/// Rejects redirects that downgrade or leave HTTPS, reads only a body the feed
+/// could be in, and stops as soon as that body passes `maxBytes`.
+///
+/// Its state needs no lock: it's set before the task starts, then only touched
+/// on the session's serial delegate queue until the continuation resumes.
+private final class FeedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let maxBytes: Int
+    private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private var body = Data()
+    private var response: URLResponse?
+    /// How it ends when we cancel the task ourselves.
+    private var early: Swift.Result<(Data, URLResponse), Error>?
+
+    private init(maxBytes: Int) {
+        self.maxBytes = maxBytes
+    }
+
+    /// The reply, with an empty body unless it's a 200 over HTTPS.
+    static func run(_ request: URLRequest, in session: URLSession, maxBytes: Int) async throws -> (Data, URLResponse) {
+        let download = FeedDownload(maxBytes: maxBytes)
+        let task = session.dataTask(with: request)
+        task.delegate = download
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation {
+                download.continuation = $0
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -9,6 +41,50 @@ private final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate {
         newRequest request: URLRequest
     ) async -> URLRequest? {
         request.url?.isSafeHTTPS == true ? request : nil
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        self.response = response
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 200, response.url?.isSafeHTTPS == true {
+            if response.expectedContentLength > Int64(maxBytes) {
+                early = .failure(FeedClient.FetchError.responseTooLarge)
+            } else if response.expectedContentLength > 0 {
+                body.reserveCapacity(Int(response.expectedContentLength))
+            }
+        } else if status != 304 {
+            // An error page. A 304 has no body, so it's left to finish, which
+            // keeps the connection for the next check.
+            early = .success((Data(), response))
+        }
+        completionHandler(early == nil ? .allow : .cancel)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard early == nil else { return }
+        // Counted after decompression, so a small gzip can't grow past it either.
+        guard body.count + data.count <= maxBytes else {
+            early = .failure(FeedClient.FetchError.responseTooLarge)
+            dataTask.cancel()
+            return
+        }
+        body.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let early {
+            continuation?.resume(with: early)
+        } else if let response, error == nil {
+            continuation?.resume(returning: (body, response))
+        } else {
+            continuation?.resume(throwing: error ?? URLError(.badServerResponse))
+        }
+        continuation = nil
     }
 }
 
@@ -32,14 +108,24 @@ public final class FeedClient: @unchecked Sendable {
         public let changed: Bool
     }
 
-    private static let defaultSession: URLSession = {
+    /// The longest one check may take, start to finish. The request's own 20 s
+    /// timeout restarts with every byte, so a trickling reply could hold up
+    /// polling for days. The feed is about 14 KB gzipped, so it still gets
+    /// through at 0.25 KB/s, and the check ends well before the next one
+    /// (5 minutes at the soonest).
+    static let deadline: TimeInterval = 60
+
+    static func sessionConfiguration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.tlsMinimumSupportedProtocolVersion = .TLSv12
-        return URLSession(configuration: config)
-    }()
+        config.timeoutIntervalForResource = deadline
+        return config
+    }
+
+    private static let defaultSession = URLSession(configuration: sessionConfiguration())
 
     private let url: URL
     private let session: URLSession
@@ -75,7 +161,7 @@ public final class FeedClient: @unchecked Sendable {
         }
 
         // A refused redirect comes back as its own 3xx, and fails the status check below.
-        let (bytes, response) = try await session.bytes(for: request, delegate: HTTPSRedirectDelegate())
+        let (data, response) = try await FeedDownload.run(request, in: session, maxBytes: Self.maxResponseBytes)
         guard let finalURL = response.url, finalURL.isSafeHTTPS else {
             throw FetchError.insecureURL
         }
@@ -85,21 +171,6 @@ public final class FeedClient: @unchecked Sendable {
             return Result(feed: cachedFeed, changed: false)
         }
         guard status == 200 else { throw FetchError.http(status) }
-
-        if response.expectedContentLength > Int64(Self.maxResponseBytes) {
-            throw FetchError.responseTooLarge
-        }
-
-        var data = Data()
-        if response.expectedContentLength > 0 {
-            data.reserveCapacity(Int(response.expectedContentLength))
-        }
-        for try await byte in bytes {
-            if data.count >= Self.maxResponseBytes {
-                throw FetchError.responseTooLarge
-            }
-            data.append(byte)
-        }
 
         let feed = try Feed.decode(data)
         do {
