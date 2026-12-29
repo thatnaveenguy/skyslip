@@ -33,7 +33,7 @@ Needs Xcode 16+ and macOS 14+.
 ```sh
 git config core.hooksPath .githooks  # once per clone: blocks pushes to merged/closed PR branches
 swift test                           # unit tests: feed decoding, paging through days, pop rules, ETag/304, colours
-scripts/bundle.sh                    # build/SkySlip.app (universal, ad-hoc signed)
+scripts/bundle.sh                    # build/SkySlip.app (for your Mac's chip, Apple silicon or Intel, ad-hoc signed; UNIVERSAL=1 builds both)
 open build/SkySlip.app
 ```
 
