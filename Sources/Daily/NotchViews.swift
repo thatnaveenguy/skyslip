@@ -1200,15 +1200,16 @@ private struct PostIcons: View {
             let ticked = copied && isBuilt
             HStack(spacing: 0) {
                 Button { model.toggleBookmark(item) } label: {
-                    Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: sizes.copyIcon, weight: .medium))
-                        .foregroundStyle(bookmarked ? Theme.headline : Theme.muted)
+                    BookmarkIcon(isOn: bookmarked, size: sizes.copyIcon, outline: Theme.muted, fill: Theme.headline)
+                        .id(item.url)
                         .frame(width: Self.gap, height: CopyIcon.target)
                         .padding(.leading, outside)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .opacity(showsBookmark ? 1 : 0)
+                // Removed from the right-click menu, with the pointer off the row: it drains before it goes
+                .animation(bookmarked ? nil : .easeOut(duration: 0.1).delay(0.15), value: bookmarked)
                 .allowsHitTesting(showsBookmark)
                 .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
                 Button { model.copyPost(item) } label: {
@@ -1742,6 +1743,12 @@ struct Poster: View {
             .padding(.vertical, 18)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
 
+            // Left of "15 / 15"
+            CardRibbon(isOn: model.isBookmarked(card.item), colour: ink)
+                .id(card.item.url)
+                .padding(.trailing, 76)
+                .frame(width: Self.size.width, height: Self.size.height, alignment: .topTrailing)
+
             if model.isSheetOpen {
                 Group {
                     if layout == .prompt { promptSheet(ink: ink) } else { storySheet(ink: ink) }
@@ -2179,13 +2186,12 @@ struct Poster: View {
         }
     }
 
-    /// Beside Copy, always shown too: filled on a bookmarked post.
+    /// Beside Copy, always shown too: filled on a bookmarked post, which also has a `CardRibbon`.
     private func bookmarkButton(ink: Color) -> some View {
         let bookmarked = model.isBookmarked(card.item)
         return Button { model.toggleBookmark(card.item) } label: {
-            Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.85))
+            BookmarkIcon(isOn: bookmarked, size: 13, outline: ink.opacity(0.85), fill: ink.opacity(0.85))
+                .id(card.item.url)
                 .frame(width: Self.bookmarkWidth, height: 30)
                 .contentShape(Rectangle())
         }
