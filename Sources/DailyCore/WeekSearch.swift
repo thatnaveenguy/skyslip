@@ -1,9 +1,9 @@
 import Foundation
 
-/// ⌘F in the open day: every item of the week in the feed, and the bookmarks
-/// that have left it, filtered by what's typed, in memory, the closest match
-/// first. A week is about a hundred items, so a plain scan per keystroke is far
-/// quicker than a frame. The text to scan is made ready once per search
+/// ⌘F in the open day: every item of every day in the feed, and the
+/// bookmarks that have left it, filtered by what's typed, in memory, the closest
+/// match first. Even 30 days are only about 300 items, so it's a plain scan per
+/// keystroke. The text to scan is made ready once per search
 /// (`Index`), and nothing runs until someone types.
 public enum WeekSearch {
     /// Where a search looks.
@@ -21,12 +21,15 @@ public enum WeekSearch {
         /// The item as its own day has it: its section, colour and place in
         /// that day, for its row and for dragging it out.
         public let card: Card
-        /// Unique across the week and the bookmarks.
+        /// Unique across the feed and the bookmarks.
         public let id: String
         /// A bookmark whose day has left the feed.
         public let isOlder: Bool
         /// What to tint in it. Nil when nothing's typed.
         public var highlight: SearchHighlight?
+        /// What was searched for instead, when nothing matched what's typed: the
+        /// same words with a typo mended (`TypoMatch`). Nil for an exact match.
+        public var mended: String?
 
         init(date: String, card: Card) {
             self.date = date
@@ -79,7 +82,8 @@ public enum WeekSearch {
         /// text) or its @handle, ignoring case and accents. With a `section`
         /// (its heading), only that section's items. Until something is typed,
         /// all of them, newest day first and in page order within a day, or in
-        /// `.week` with no section nil, when the day shows as it is.
+        /// `.week` with no section nil, when the day shows as it is. If nothing
+        /// matches, what does with a typo mended, the likeliest spelling first.
         public func results(for query: String, section: String? = nil) -> [Result]? {
             let query = SearchQuery(query)
             let entries = section.map { section in self.entries.filter { $0.result.card.section.heading == section } } ?? self.entries
@@ -87,6 +91,23 @@ public enum WeekSearch {
                 if scope == .bookmarks { return entries.map(\.result) }
                 return section == nil ? nil : entries.map(\.result).filter { !$0.isOlder }
             }
+            let exact = Self.matches(query, in: entries)
+            guard exact.isEmpty else { return exact }
+            // Known anywhere is spelled right, even with nothing in this section
+            let known = self.entries.flatMap { [$0.head, $0.rest] }
+            let searched = section == nil ? known : entries.flatMap { [$0.head, $0.rest] }
+            var seen = Set<String>()
+            return TypoMatch.corrections(of: query, known: known, searched: searched).flatMap { mended in
+                Self.matches(SearchQuery(mended), in: entries).filter { seen.insert($0.id).inserted }.map { result in
+                    var result = result
+                    result.mended = mended
+                    return result
+                }
+            }
+        }
+
+        /// The entries that match `query` as it's spelled, in order.
+        private static func matches(_ query: SearchQuery, in entries: [Entry]) -> [Result] {
             let phrase = SearchHighlight(terms: [Array(query.words.joined(separator: [" "]))])
             let words = SearchHighlight(terms: query.needed)
             let matches = entries.enumerated().compactMap { index, entry in
@@ -103,7 +124,7 @@ public enum WeekSearch {
         }
     }
 
-    /// `Index.results`, for a single search of the week.
+    /// `Index.results`, for a single search of the feed.
     public static func results(in feed: Feed, for query: String, section: String? = nil) -> [Result]? {
         Index(feed: feed).results(for: query, section: section)
     }
@@ -119,7 +140,7 @@ public enum WeekSearch {
         public var name: String { WeekSearch.name(ofSection: heading) }
     }
 
-    /// Every section of the week, in page order. A day only has the sections it
+    /// Every section in the feed, in page order. A day only has the sections it
     /// has news for, so the order is worked out from all the days together: a
     /// section comes next once no day has another one still to come before it.
     public static func sections(in feed: Feed) -> [SectionChoice] {
@@ -137,18 +158,18 @@ public enum WeekSearch {
         }
     }
 
-    /// Every section of the bookmarks, in the week's order, then any the week
+    /// Every section of the bookmarks, in the feed's order, then any the feed
     /// doesn't have.
     public static func sections(of bookmarks: [Bookmark], in feed: Feed) -> [SectionChoice] {
         let all = Dictionary(grouping: bookmarks, by: \.section.heading)
-        let week = sections(in: feed).map(\.heading)
-        let headings = week.filter { all[$0] != nil } + all.keys.filter { !week.contains($0) }.sorted()
+        let current = sections(in: feed).map(\.heading)
+        let headings = current.filter { all[$0] != nil } + all.keys.filter { !current.contains($0) }.sorted()
         return headings.compactMap { heading in
             all[heading].map { SectionChoice(heading: heading, mark: $0[0].section.mark, count: $0.count) }
         }
     }
 
-    /// A section's name where it stands for the whole week: "Prompts of the
+    /// A section's name where it stands for every day: "Prompts of the
     /// day" is "Prompts".
     public static func name(ofSection heading: String) -> String {
         let daily = " of the day"

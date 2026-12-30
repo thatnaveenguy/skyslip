@@ -62,46 +62,12 @@ struct WhatsNewSheet: View {
     /// Fill the room it's given, the notes scrolling inside it, rather than
     /// fitting them.
     let fills: Bool
-    @Environment(\.isSnapshot) private var isSnapshot
-    @Environment(\.snapshotListEnd) private var snapshotAtEnd
-
-    private static let fade: CGFloat = 36
 
     var body: some View {
         CoverSheet(heading: sheet.heading, fills: fills, close: model.closeWhatsNew) {
-            if fills {
-                scrolling.frame(maxHeight: .infinity)
-                    .padding(.bottom, 14)
-            } else {
-                notes.padding(.bottom, 18)
-            }
+            CoverNotes(fills: fills) { notes }
             footer
         }
-    }
-
-    /// The notes scroll between the heading and the foot, fading where there's more.
-    @ViewBuilder private var scrolling: some View {
-        if isSnapshot {
-            // ImageRenderer draws nothing inside a ScrollView: the top of the
-            // notes, or with `snapshotListEnd` their end, as if scrolled down.
-            GeometryReader { space in
-                notes.frame(width: space.size.width, height: space.size.height, alignment: snapshotAtEnd ? .bottom : .top)
-                    .clipped()
-                    .overlay(alignment: snapshotAtEnd ? .top : .bottom) { fadeOut(towards: snapshotAtEnd ? .top : .bottom) }
-            }
-        } else {
-            ScrollView(.vertical) {
-                // Room at the end so the last line clears the fade
-                notes.padding(.bottom, Self.fade - 12).padding(.trailing, 8)
-            }
-            .padding(.trailing, -8)
-            .overlay(alignment: .bottom) { fadeOut(towards: .bottom).allowsHitTesting(false) }
-        }
-    }
-
-    private func fadeOut(towards edge: UnitPoint) -> some View {
-        LinearGradient(colors: [CoverSheetStyle.ground.opacity(0), CoverSheetStyle.ground], startPoint: edge == .top ? .bottom : .top, endPoint: edge)
-            .frame(height: Self.fade)
     }
 
     private var notes: some View {
@@ -121,7 +87,7 @@ struct WhatsNewSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     }
                     ForEach(Array(release.items.enumerated()), id: \.offset) { _, item in
-                        row(item)
+                        WhatsNewRow(item: item)
                     }
                 }
             }
@@ -131,27 +97,6 @@ struct WhatsNewSheet: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func row(_ item: WhatsNew.Item) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: item.icon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Theme.headline)
-                .frame(width: 24, height: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(Theme.body(15, .semibold))
-                    .foregroundStyle(Theme.headline)
-                Text(Self.inline(item.text))
-                    .font(Theme.body(13.5))
-                    .foregroundStyle(Theme.gist)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var footer: some View {
@@ -177,8 +122,34 @@ struct WhatsNewSheet: View {
                 Text(title).underline().font(Theme.body(size)).foregroundStyle(Theme.muted)
             }
             .buttonStyle(.plain)
-            .help(url.absoluteString)
+            .hoverHint(url.absoluteString)
         }
+    }
+}
+
+/// One note: its SF Symbol, title and line. In What's new and an update's sheet.
+struct WhatsNewRow: View {
+    let item: WhatsNew.Item
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: item.icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Theme.headline)
+                .frame(width: 24, height: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(Theme.body(15, .semibold))
+                    .foregroundStyle(Theme.headline)
+                Text(Self.inline(item.text))
+                    .font(Theme.body(13.5))
+                    .foregroundStyle(Theme.gist)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// A note's line with its `code` and **bold** drawn, as on GitHub.

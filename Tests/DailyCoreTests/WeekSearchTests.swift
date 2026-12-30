@@ -16,7 +16,7 @@ final class WeekSearchTests: XCTestCase {
     func testFindsItemsFromEveryDayWithUniqueIDs() throws {
         let results = try XCTUnwrap(WeekSearch.results(in: try feed(), for: "opus"))
         XCTAssertGreaterThan(Set(results.map(\.date)).count, 1, "more than one day has Opus in it")
-        XCTAssertEqual(Set(results.map(\.id)).count, results.count, "ids are unique across the week")
+        XCTAssertEqual(Set(results.map(\.id)).count, results.count, "ids are unique across the feed")
     }
 
     // MARK: The closest first
@@ -92,6 +92,62 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertEqual(try tinted(item("🎉 Le café `ouvert`"), "cafe ouvert"), ["café `ouvert"])
     }
 
+    // MARK: Typos
+
+    private func mended(_ items: [Feed.Item], _ query: String) -> [String]? {
+        WeekSearch.results(in: week(items), for: query)?.map { "\($0.card.item.title): \($0.mended ?? "exact")" }
+    }
+
+    func testForgivesOneWrongMissingExtraOrSwappedLetter() {
+        let items = [item("Claude one"), item("Two", handle: "poteto")]
+        for typo in ["cluade", "clauda", "clade", "claaude", "xlaude", "CLUADE"] {
+            XCTAssertEqual(mended(items, typo), ["Claude one: claude"], typo)
+        }
+        XCTAssertEqual(mended(items, "poteta"), ["Two: poteto"])
+        XCTAssertEqual(mended(items, "@poteta"), ["Two: @poteto"])
+        XCTAssertEqual(mended(items, "cluaed"), [], "two typos")
+    }
+
+    func testAnExactMatchIsNeverGuessedAt() {
+        XCTAssertEqual(mended([item("Codex"), item("The code")], "code"), ["The code: exact", "Codex: exact"])
+        XCTAssertEqual(mended([item("Codex"), item("Codec")], "codec"), ["Codec: exact"])
+        XCTAssertEqual(mended([item("Codex one"), item("Claude two")], "codex claude"), [], "both are spelled right")
+    }
+
+    func testTheLikeliestSpellingComesFirst() {
+        XCTAssertEqual(mended([item("The code"), item("Codex")], "codx"), ["Codex: codex", "The code: code"])
+        XCTAssertEqual(mended([item("A cat's tail"), item("A mail"), item("More mail")], "xail"),
+                       ["A mail: mail", "More mail: mail", "A cat's tail: tail"], "then the one the news has most")
+    }
+
+    func testShortWordsAndNumbersArentGuessedAt() {
+        XCTAssertEqual(mended([item("The art of code")], "arx"), [])
+        XCTAssertEqual(mended([item("An art")], "artt"), [])
+        XCTAssertEqual(mended([item("Llama4 in 2026")], "llama3"), [])
+        XCTAssertEqual(mended([item("Llama4 in 2026")], "2025"), [])
+    }
+
+    func testMendsOnlyTheWrongWordOfSeveral() throws {
+        let items = [item("Codex pricing"), item("Codex for Mac"), item("An open-source model")]
+        XCTAssertEqual(mended(items, "codex pricng"), ["Codex pricing: codex pricing"])
+        XCTAssertEqual(mended(items, "open-suorce"), ["An open-source model: open source"])
+        XCTAssertEqual(mended(items, "codex zzzzqx"), [])
+        XCTAssertEqual(try tinted(item("Codex pricing"), "pricng"), ["pricing"])
+    }
+
+    func testMendsWithinTheSectionAndTheBookmarks() throws {
+        let feed = try feed()
+        let found = try XCTUnwrap(WeekSearch.results(in: feed, for: "poteta"))
+        XCTAssertEqual(Set(found.map(\.mended)), ["poteto"])
+        XCTAssertEqual(found.map(\.id), WeekSearch.results(in: feed, for: "poteto")?.map(\.id))
+        let section = found[0].card.section.heading
+        let inSection = try XCTUnwrap(WeekSearch.results(in: feed, for: "poteta", section: section))
+        XCTAssertEqual(inSection, found.filter { $0.card.section.heading == section })
+
+        let kept = [Bookmark(found[0].card, date: found[0].date, added: Date())]
+        XCTAssertEqual(WeekSearch.Index(feed: feed, bookmarks: kept, scope: .bookmarks).results(for: "poteta")?.map(\.mended), ["poteto"])
+    }
+
     // MARK: With bookmarks
 
     func testOlderBookmarksAreRankedWithTheWeekAndTheWeeksOwnShowOnce() throws {
@@ -107,7 +163,7 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertEqual(found.map(\.date), ["2026-11-24", "2026-12-25"])
         XCTAssertEqual(found.map(\.isOlder), [true, false])
         XCTAssertNil(everything.results(for: ""))
-        XCTAssertEqual(everything.results(for: "", section: "News")?.count, 2, "a section alone is the week's")
+        XCTAssertEqual(everything.results(for: "", section: "News")?.count, 2, "a section alone is the feed's")
 
         let kept = WeekSearch.Index(feed: feed, bookmarks: bookmarks, scope: .bookmarks)
         XCTAssertEqual(kept.results(for: "")?.map(\.date), ["2026-12-25", "2026-11-24"])

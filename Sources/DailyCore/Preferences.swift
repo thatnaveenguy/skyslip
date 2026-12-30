@@ -26,6 +26,7 @@ public final class Preferences: @unchecked Sendable {
         static let placement = "placement"
         static let cardArrowKeys = "cardArrowKeys"
         static let textSize = "textSize"
+        static let opensWithControl = "opensWithControl"
         static let lastSeenDate = "lastSeenDate"
         static let lastPeekedDate = "lastPeekedDate"
         static let etag = "feedETag"
@@ -34,6 +35,8 @@ public final class Preferences: @unchecked Sendable {
         #endif
         static let launchedBefore = "launchedBefore"
         static let lastSeenWhatsNew = "lastSeenWhatsNew"
+        static let skippedUpdate = "skippedUpdate"
+        static let updateLater = "updateLater"
     }
 
     /// Cards until someone picks List: one story at a time, in its colour, stands
@@ -57,6 +60,13 @@ public final class Preferences: @unchecked Sendable {
         set { defaults.set(newValue.rawValue, forKey: Key.textSize) }
     }
 
+    /// Whether tapping Control twice opens the day from any app. On until
+    /// someone turns it off in the Keyboard Shortcuts sheet.
+    public var opensWithControl: Bool {
+        get { defaults.object(forKey: Key.opensWithControl) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.opensWithControl) }
+    }
+
     /// Explicit placement chosen from the right-click menu. `nil` means automatic:
     /// notch / top-centre unless another app already occupies the physical notch.
     public var placement: Placement? {
@@ -76,7 +86,10 @@ public final class Preferences: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Key.lastPeekedDate) }
     }
 
-    /// The feed's ETag, so an unchanged feed comes back as an empty 304.
+    /// The cached feed's ETags, so an unchanged feed comes back as an empty 304.
+    /// Usually one. The host's servers can give the same file different ETags, and
+    /// then it's a list, stored as `If-None-Match` takes it: older versions of the
+    /// app send this as it is.
     public var etag: String? {
         get { defaults.string(forKey: Key.etag) }
         set { defaults.set(newValue, forKey: Key.etag) }
@@ -89,6 +102,22 @@ public final class Preferences: @unchecked Sendable {
     public var lastSeenWhatsNew: String? {
         get { defaults.string(forKey: Key.lastSeenWhatsNew) }
         set { defaults.set(newValue, forKey: Key.lastSeenWhatsNew) }
+    }
+
+    /// The version someone chose to skip. It isn't offered again unless they
+    /// check for updates themselves.
+    public var skippedUpdate: String? {
+        get { defaults.string(forKey: Key.skippedUpdate) }
+        set { defaults.set(newValue, forKey: Key.skippedUpdate) }
+    }
+
+    /// The last "Later", stored as the version and the day.
+    public var updateLater: UpdateLater? {
+        get {
+            guard let saved = defaults.stringArray(forKey: Key.updateLater), saved.count == 2 else { return nil }
+            return UpdateLater(version: saved[0], day: saved[1])
+        }
+        set { defaults.set(newValue.map { [$0.version, $0.day] }, forKey: Key.updateLater) }
     }
 
     /// Where to read the feed from. In debug builds, override with
@@ -112,6 +141,10 @@ public final class Preferences: @unchecked Sendable {
         defaults.removeObject(forKey: Key.lastSeenDate)
         defaults.removeObject(forKey: Key.lastPeekedDate)
     }
+
+    /// Whether an installed copy has run on this Mac before. Read it before
+    /// `isFirstLaunch()`, which records this launch.
+    public var hasLaunchedBefore: Bool { defaults.bool(forKey: Key.launchedBefore) }
 
     /// True once, on the very first launch.
     public func isFirstLaunch() -> Bool {

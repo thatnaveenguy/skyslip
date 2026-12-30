@@ -83,6 +83,16 @@ final class FeedTests: XCTestCase {
         XCTAssertNil(feed.latest.sections[0].items[0].gist)
     }
 
+    func testReadsTheLatestAppVersionWhenTheFeedHasIt() throws {
+        let json = """
+        {"version":1,"appVersion":"1.0.12","days":[{"date":"2026-12-01",
+         "sections":[{"heading":"Top story","shades":["#2C47D8"],"ink":"#FFFFFF",
+           "items":[{"kind":"story","title":"T","handle":"h","url":"https://x.com/h/status/1","extras":[]}]}]}]}
+        """
+        XCTAssertEqual(try Feed.decode(Data(json.utf8)).appVersion, "1.0.12")
+        XCTAssertNil(try Feed.decode(fixture()).appVersion)
+    }
+
     func testRefusesANewerFormat() {
         let json = #"{"version":2,"days":[]}"#
         XCTAssertThrowsError(try Feed.decode(Data(json.utf8))) { error in
@@ -98,6 +108,13 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(DayFormat.short("2026-11-28", asOf: "2026-12-04"), "Sat 28 Nov")
         XCTAssertEqual(DayFormat.short("2025-12-28", asOf: "2026-01-02"), "Sun 28 Dec 2025")
         XCTAssertEqual(DayFormat.weekday("not-a-date"), "not-a-date")
+    }
+
+    func testADayLinkIsAWeekdayForAWeekThenADate() {
+        XCTAssertEqual(["2026-12-04", "2026-11-28", "2026-11-27", "2026-11-05"].map { DayFormat.link($0, asOf: "2026-12-04") },
+                       ["Fri", "Sat", "27 Nov", "5 Nov"])
+        XCTAssertEqual(DayFormat.link("2026-12-28", asOf: "2027-01-02"), "Mon")
+        XCTAssertEqual(DayFormat.link("not-a-date", asOf: "2026-12-04"), "not-a-date")
     }
 
     func testIsSafeHTTPSOnlyAcceptsHTTPSWithHost() {

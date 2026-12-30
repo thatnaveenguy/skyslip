@@ -6,12 +6,20 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+## 1.0.12
+
+- **Open it from any app.** Tap Control (⌃) twice to open SkySlip, and twice again to close it. <!-- icon: control -->
+- **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
+- **Search from the top of List.** The search box is always there now. Click it or press /, then type to find a story. <!-- icon: magnifyingglass -->
+- **Typos are fine in search.** One wrong letter still finds it: “antropic” shows you Anthropic. <!-- icon: text.magnifyingglass -->
+- **See what you've saved.** Bookmarked posts now keep their bookmark showing in List, and have a ribbon at the top in Cards. <!-- icon: bookmark -->
+
 ## 1.0.11
 
-- **Bookmarks.** Keep a post with its bookmark icon or ⌘D, and press B to find it again, long after its week. <!-- icon: bookmark -->
-- **Closest match first.** ⌘F looks through your bookmarks too, and the best match from any day comes first. <!-- icon: magnifyingglass -->
-- **Open several posts.** Hold ⌥ while you click, or with Space or ⌘1 to ⌘9: each post opens in your browser and the panel stays. <!-- icon: option -->
-- **Every shortcut in one place.** Press ? in the open day, or right-click for Keyboard Shortcuts. V switches List and Cards. <!-- icon: keyboard -->
+- **Save posts for later.** Click the bookmark on any post to keep it for as long as you like. Press B to see everything you've saved. <!-- icon: bookmark -->
+- **Find things faster.** Press ⌘F to search. The best match now comes first, and your saved posts are included too. <!-- icon: magnifyingglass -->
+- **Open several posts in a row.** Hold Option (⌥) while you click a post. It opens in your browser, and SkySlip stays open for the next one. <!-- icon: option -->
+- **See every shortcut.** Press ? to see all the keyboard shortcuts in one place. Try V to switch between List and Cards. <!-- icon: keyboard -->
 
 ## 1.0.9
 

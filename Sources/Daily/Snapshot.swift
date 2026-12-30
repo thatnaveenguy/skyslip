@@ -88,6 +88,7 @@ enum Snapshot {
             ("4a-list-yesterday", .expanded, .list, 0, 1, false, false, false, nil, .notch),
             ("4b-cards-oldest-day", .expanded, .cards, 0, oldest, false, false, false, nil, .notch),
             ("4b2-cards-middle-day", .expanded, .cards, 1, min(1, oldest), false, false, false, nil, .notch),
+            ("4d-list-week-back", .expanded, .list, 0, min(6, oldest), false, false, false, nil, .notch),
             ("4c-cards-oldest-waiting", .expanded, .cards, 0, oldest, false, false, false, waitingSoon, .notch),
             ("5a-menubar-peek", .peek, .cards, 0, 0, true, false, false, nil, .menuBar),
             ("5b-menubar-cards", .expanded, .cards, 0, 0, false, false, false, nil, .menuBar),
@@ -130,12 +131,13 @@ enum Snapshot {
         }
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
         let shortcuts = [(("3a10-list-shortcuts", NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
-        // ⌘F: the field just opened over the day, results from the whole week
+        // The search just opened over the day ("esc" in its box, not "⌘F"), results from every day
         // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
-        // then only Prompts, and nothing found in them
+        // then only Prompts, and nothing found in them; and a word with a typo in it
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
                         ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar),
-                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch)].map {
+                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch),
+                        ("3h9-list-search-typo", .notch)].map {
             (($0.0, NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
         }
         let all = unsized + limits + shortcuts + searches
@@ -157,6 +159,7 @@ enum Snapshot {
             case "3h-list-search-open", "3h7-list-search-section": ""
             case "3h2-list-search", "3h3-list-search-shortcuts", "3h6-menubar-list-search": searchWord(in: feed)
             case "3h4-list-search-prompt": feed.days.lazy.flatMap(\.cards).first { $0.item.isPrompt }.map { "@\($0.item.handle)" }
+            case "3h9-list-search-typo": searchTypo(in: feed)
             case "3h5-list-search-none", "3h8-list-search-section-none": "quantum toaster"
             default: nil
             }
@@ -205,6 +208,30 @@ enum Snapshot {
             model.cardArrowKeys = arrows
             guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
         }
+        let controlOff = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .list, unread: false, shortcutsSheet: true)
+        controlOff.opensWithControl = false
+        guard write(scene(controlOff, unread: false, listEnd: false), name: "9e-shortcuts-control-off", to: out) else { return 1 }
+
+        // An update: its button in both views and on an older day, then its
+        // sheet, in Menu Bar mode too, without notes, and installing.
+        let notes = WhatsNewNotes.shipped?.releases.first { $0.version == "1.0.11" }?.items ?? []
+        let ready = UpdateOffer(version: "1.0.12", notes: notes)
+        // name, view, day, offer, sheet, installing, placement
+        let updates: [(String, ViewMode, Int, UpdateOffer, Bool, Updates.InstallStep?, Placement)] = [
+            ("10a-update-button-cards", .cards, 0, ready, false, nil, .notch),
+            ("10b-update-button-list", .list, 0, ready, false, nil, .notch),
+            ("10c-update-button-older-day", .cards, min(2, oldest), ready, false, nil, .notch),
+            ("10c2-update-button-oldest-day", .cards, oldest, ready, false, nil, .notch),
+            ("10d-update-cards", .cards, 0, ready, true, nil, .notch),
+            ("10e-update-list", .list, 0, ready, true, nil, .notch),
+            ("10f-update-menubar", .cards, 0, ready, true, nil, .menuBar),
+            ("10g-update-no-notes", .list, 0, UpdateOffer(version: "1.0.12", notes: []), true, nil, .notch),
+            ("10h-update-installing", .cards, 0, ready, true, .downloading(percent: 45), .notch),
+        ]
+        for (name, viewMode, day, offer, sheet, step, placement) in updates {
+            let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, dayIndex: day, unread: false, placement: placement, update: offer, updateSheet: sheet, installStep: step)
+            guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
+        }
 
         // Dragging a story out: the one left behind in the notch, faded, and the
         // label that hangs under the pointer, drawn where the pointer might be
@@ -234,13 +261,14 @@ enum Snapshot {
         // Bookmarks: the icon filled under the pointer and on a card, then the
         // Bookmarks view, searched, narrowed to a section, with one just removed,
         // with nothing found and with none yet; and ⌘F, with an older bookmark
-        // that matches best ahead of the week.
+        // that matches best ahead of the feed's.
         let (short, kept) = withBookmarks(feed)
         let old = kept[kept.count - 1]
         // The start of its headline, as someone would type it
         let words = old.item.title.replacingOccurrences(of: "`", with: "").split(separator: " ").prefix(2).joined(separator: " ")
         let bookmarks: [(name: String, view: ViewMode, search: String?, scope: WeekSearch.Scope, section: String?, kept: [Bookmark], removed: [Bookmark], placement: Placement, size: TextSize)] = [
             ("8a-list-bookmarked-hover", .list, nil, .week, nil, kept, [], .notch, .large),
+            ("8a2-list-bookmarked", .list, nil, .week, nil, kept, [], .notch, .large),
             ("8b-cards-bookmarked", .cards, nil, .week, nil, kept, [], .notch, .large),
             ("8c-bookmarks", .list, "", .bookmarks, nil, kept, [], .notch, .large),
             ("8c2-bookmarks-text-small", .list, "", .bookmarks, nil, kept, [], .notch, .small),
@@ -345,6 +373,17 @@ enum Snapshot {
             if let results = WeekSearch.results(in: feed, for: word), Set(results.map(\.date)).count > 1, results.count >= 4 { return word }
         }
         return feed.latest.topStory.map { "@\($0.item.handle)" } ?? "AI"
+    }
+
+    /// A word for the typo's shot: the top story's @handle, or another item's,
+    /// with its last letter wrong, that finds nothing but what it's a typo of.
+    private static func searchTypo(in feed: Feed) -> String {
+        let index = WeekSearch.Index(feed: feed)
+        let handles = feed.days.lazy.flatMap(\.cards).map(\.item.handle)
+        return handles.first { handle in
+            guard let results = index.results(for: handle.dropLast() + "q"), !results.isEmpty else { return false }
+            return results.allSatisfy { $0.mended?.lowercased() == handle.lowercased() }
+        }.map { $0.dropLast() + "q" } ?? "Gemni"
     }
 
     /// The story (or prompt) card whose "@handle · link ↗ · link ↗" row is

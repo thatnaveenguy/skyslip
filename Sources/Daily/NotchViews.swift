@@ -21,6 +21,7 @@ struct NotchRootView: View {
         }
         .id(model.renderToken)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.placement == .menuBar ? .topTrailing : .top)
+        .background(MotionProbe(openings: model.watchedOpenings, model: model).animation(modeAnimation, value: model.watchedOpenings))
         .animation(modeAnimation, value: model.mode)
         // List and Cards are different sizes: the shape springs between them as it
         // does between modes, and when the "Showing …" line comes or goes.
@@ -108,6 +109,24 @@ struct NotchRootView: View {
     }
 }
 
+/// Draws nothing: it's animated along with an opening NotchController watches,
+/// and tells the model how far that got. Outside the views `renderToken`
+/// rebuilds, so a rebuild can't make a stalled animation look finished.
+private struct MotionProbe: View, Animatable {
+    var openings: Double
+    let model: NotchModel
+
+    nonisolated var animatableData: Double {
+        get { openings }
+        set { openings = newValue }
+    }
+
+    var body: some View {
+        let _ = model.shownOpenings = openings
+        Color.clear
+    }
+}
+
 /// Right-click anywhere on the panel (or on the menu bar icon in Menu Bar mode).
 /// The app has no Dock icon, so this is where Quit lives.
 struct NotchMenu: View {
@@ -117,7 +136,7 @@ struct NotchMenu: View {
         // ⌘F, shown here so it can be found: the menu's own copy of the key
         // only works while the menu is open.
         if model.feed != nil {
-            Button("Search the Week") { model.searchTheWeek() }
+            Button("Search the News") { model.searchTheNews() }
                 .keyboardShortcut("f")
             Button("Bookmarks") { model.showBookmarks() }
                 .keyboardShortcut("b", modifiers: [])
@@ -133,7 +152,7 @@ struct NotchMenu: View {
         let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
         let hasNotes = model.whatsNewSheet != nil
         if let updates {
-            UpdatesMenuItem(model: model, updates: updates)
+            UpdatesMenuItems(model: model, updates: updates)
         }
         if hasNotes {
             Button("What’s New in \(Product.name)") { model.showWhatsNew() }
@@ -181,14 +200,15 @@ struct TextSizePicker: View {
     }
 }
 
-/// "Check for Updates", or "Update to X" once a scheduled check has found
-/// a version it's waiting to show.
-struct UpdatesMenuItem: View {
+/// "Check for Updates", or "Update to X" once a check has found a version, and
+/// "Automatic Updates", ticked while they install by themselves.
+struct UpdatesMenuItems: View {
     let model: NotchModel
     @ObservedObject var updates: Updates
 
     var body: some View {
         Button(updates.waiting.map { "Update to \($0)" } ?? "Check for Updates") { model.checkForUpdates() }
+        Toggle(Updates.automaticTitle, isOn: Binding(get: { updates.isAutomatic }, set: { updates.setAutomatic($0) }))
     }
 }
 
@@ -338,9 +358,14 @@ struct ExpandedView: View {
                     ShortcutsLayer(model: model)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
+                if model.showsUpdateSheet, let updates = model.updates {
+                    UpdateLayer(model: model, updates: updates)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                }
             }
             .animation(.easeOut(duration: 0.2), value: model.whatsNew)
             .animation(.easeOut(duration: 0.2), value: model.showsShortcutsSheet)
+            .animation(.easeOut(duration: 0.2), value: model.showsUpdateSheet)
         }
         .id(day.date)
         .transition(.opacity)
@@ -390,7 +415,8 @@ struct TextSizeLimitTip: View {
 
 /// The blog's day links either side of the List | Cards switch: "‹ Sat" to the
 /// day before, "Mon ›" to the day after, and "Today" once two or more days back.
-/// The last week pages inside the notch, and "‹" stops at the oldest day.
+/// Past a week back, a date: "‹ 28 Nov". The feed's days page inside the notch,
+/// and "‹" stops at the oldest.
 /// At the end is the button for the bookmarks. While they show, the row says so
 /// instead: "‹ Fri" goes back to the day, and their count is where the switch was.
 struct DayNav: View {
@@ -406,15 +432,19 @@ struct DayNav: View {
             HStack {
                 if model.isShowingBookmarks {
                     if let day = model.day {
-                        link("‹ \(DayFormat.weekdayShort(day.date))", help: "Back to \(label(day.date)) (Esc)") { model.closeSearch() }
+                        link("‹ \(DayFormat.link(day.date, asOf: feed.latest.date))", help: "Back to \(label(day.date)) (Esc)") { model.closeSearch() }
                     }
                 } else if let older = feed.older(than: model.dayIndex) {
-                    link("‹ \(DayFormat.weekdayShort(feed.days[older].date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
+                    link("‹ \(DayFormat.link(feed.days[older].date, asOf: feed.latest.date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
                 }
                 Spacer()
-                HStack(spacing: 14) {
-                    if !model.isShowingBookmarks { newerLinks }
-                    BookmarksButton(model: model)
+                if let updates = model.updates {
+                    DayNavEnd(model: model, updates: updates, isOlderDay: !model.isShowingBookmarks && feed.newer(than: model.dayIndex) != nil) { newerLinks }
+                } else {
+                    HStack(spacing: 14) {
+                        if !model.isShowingBookmarks { newerLinks }
+                        BookmarksButton(model: model)
+                    }
                 }
             }
             if model.isShowingBookmarks {
@@ -429,7 +459,7 @@ struct DayNav: View {
 
     @ViewBuilder private var newerLinks: some View {
         if let newer = feed.newer(than: model.dayIndex) {
-            link("\(DayFormat.weekdayShort(feed.days[newer].date)) ›", help: "Next day, \(label(feed.days[newer].date)) (→)") { model.showNewerDay() }
+            link("\(DayFormat.link(feed.days[newer].date, asOf: feed.latest.date)) ›", help: "Next day, \(label(feed.days[newer].date)) (→)") { model.showNewerDay() }
         }
         if model.dayIndex >= 2 {
             let title = model.waitingStatus != nil ? "Latest" : "Today"
@@ -467,7 +497,7 @@ struct DayNav: View {
             .buttonStyle(.plain)
             .font(Theme.body(12))
             .foregroundStyle(Theme.muted)
-            .help(help)
+            .hoverHint(help)
     }
 
     private func segment(_ mode: ViewMode, _ label: String) -> some View {
@@ -494,6 +524,28 @@ struct DayNav: View {
     }
 }
 
+/// The right end of the day's top row while the app can update: the links to
+/// newer days, "Update" and the bookmarks. Its own view, since only this much
+/// has to be drawn again when a version comes on offer.
+private struct DayNavEnd<Links: View>: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var updates: Updates
+    /// There are links to newer days, and they need the room: "Update" is its
+    /// icon alone.
+    let isOlderDay: Bool
+    @ViewBuilder let links: Links
+
+    var body: some View {
+        // With the icon too, "16 Dec ›" and "Today" would run into the switch
+        // at the usual spacing.
+        HStack(spacing: isOlderDay && updates.showsButton ? 8 : 14) {
+            if !model.isShowingBookmarks { links }
+            UpdateButton(model: model, updates: updates, isCompact: isOlderDay)
+            BookmarksButton(model: model)
+        }
+    }
+}
+
 /// The bookmark at the end of the day's top row: shows the bookmarks, and
 /// filled while they show, goes back to the day.
 private struct BookmarksButton: View {
@@ -514,7 +566,7 @@ private struct BookmarksButton: View {
         .onHover { isHovered = $0 }
         // The icon, not the edge of its circle, in line with the text under it
         .padding(.trailing, -7)
-        .help(on ? "Back to the day (Esc)" : "Bookmarks (B)")
+        .hoverHint(on ? "Back to the day (Esc)" : "Bookmarks (B)")
         .accessibilityLabel("Bookmarks")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -534,10 +586,8 @@ struct DailyList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.isSearching {
-                // A field of its own for the week and for Bookmarks, each empty to start with
-                SearchBar(model: model).id(model.searchScope)
-            }
+            // A field of its own for the news and for Bookmarks, each empty to start with
+            SearchBar(model: model).id(model.searchScope)
             scrolled
                 // Over the scroller, not in it: what scrolls is only as tall as its rows
                 .overlay { if model.hasNothingBookmarked { NoBookmarks(textSize: model.textSize) } }
@@ -566,8 +616,9 @@ struct DailyList: View {
     private var text: TextSize { model.textSize }
 
     /// What `content` is built from here: the rows observe the rest (hover,
-    /// copied, press) themselves.
-    private struct ContentKey: Equatable {
+    /// copied, opened, dragged, bookmarked) themselves, in their `ItemMarks`. They don't
+    /// watch the model, so anything else they come to show goes in here.
+    struct ContentKey: Equatable {
         var day: Feed.Day
         var waiting: WaitingStatus?
         var textSize: TextSize
@@ -576,23 +627,27 @@ struct DailyList: View {
         var section: String?
         var scope: WeekSearch.Scope
         var limit: Int
-        /// For the counts over the results
-        var bookmarks: Int
+        /// For the counts over the results, the dates and the bookmarks' labels
+        var bookmarks: Bookmarks?
+        var hasNothingBookmarked: Bool
         var latest: String?
+        var oldest: String?
     }
 
     private var contentKey: ContentKey {
         let results = model.searchResults
         return ContentKey(day: day, waiting: model.dayIndex == 0 ? model.waitingStatus : nil, textSize: model.textSize,
                           search: results, query: results == nil ? "" : model.searchQuery, section: model.searchSection,
-                          scope: model.searchScope, limit: model.resultLimit, bookmarks: results == nil ? 0 : model.bookmarks.all.count,
-                          latest: results == nil ? nil : model.feed?.latest.date)
+                          scope: model.searchScope, limit: model.resultLimit, bookmarks: results == nil ? nil : model.bookmarks,
+                          hasNothingBookmarked: model.hasNothingBookmarked,
+                          latest: results == nil ? nil : model.feed?.latest.date,
+                          oldest: results == nil ? nil : model.feed?.days.last?.date)
     }
 
     private var content: some View {
         Group {
             if let results = model.searchResults {
-                WeekSearchList(model: model, results: results, query: model.searchQuery)
+                WeekSearchList(model: model, results: results, query: model.searchQuery, key: contentKey)
             } else {
                 list
             }
@@ -806,9 +861,14 @@ final class FlippedView: NSView {
 /// and @handle as the bullet, then the prompt, without quotes, on a panel of
 /// the section's dark colour under a "Prompt" header with a Copy icon.
 /// In List (not the peek), a bookmark and a Copy icon follow the item's last
-/// link while the pointer is on the item: Copy takes the whole post, a prompt's included.
+/// link while the pointer is on the item, and the bookmark stays on a bookmarked
+/// one: Copy takes the whole post, a prompt's included.
+///
+/// A row doesn't watch the model, which would lay its text out again on every
+/// change to it. What it shows comes from its parent or from the item's
+/// `ItemMarks`; the model is only for what a click or a drag does.
 struct ItemRow: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let item: Feed.Item
     let colour: String
     /// The section's base shade, darkened as the blog does in dark mode, behind a
@@ -821,12 +881,14 @@ struct ItemRow: View {
     var date: String? = nil
     /// What the search matched in it, tinted.
     var highlight: SearchHighlight? = nil
-    /// In a search of everything, a bookmarked result keeps its filled bookmark
-    /// without the pointer on it, to tell it from the rest.
-    var marksBookmarked = false
+    /// A bookmarked item keeps its filled bookmark without the pointer on it,
+    /// to tell it from the rest. Not in Bookmarks, where every item is one.
+    var marksBookmarked = true
+
+    private var marks: ItemMarks { model.marks(for: item) }
 
     var body: some View {
-        let isRemoved = date != nil && model.isRemovedBookmark(item)
+        let isRemoved = date != nil && marks.isRemoved
         VStack(alignment: .leading, spacing: 5) {
             if let date {
                 HStack(spacing: 0) {
@@ -836,7 +898,7 @@ struct ItemRow: View {
                             Text("Undo").underline().foregroundStyle(Theme.headline).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Put the bookmark back")
+                        .hoverHint("Put the bookmark back")
                     }
                 }
                 .font(Theme.body(sizes.source - 2, .medium))
@@ -869,8 +931,8 @@ struct ItemRow: View {
             NotchMenu(model: model)
         }
         // Dragged out, it stays where it is, faded, as Finder leaves an icon.
-        .opacity(model.draggedItem == item ? DragOutLook.sourceOpacity : 1)
-        .animation(.easeOut(duration: 0.15), value: model.draggedItem == item)
+        .opacity(marks.isDragged ? DragOutLook.sourceOpacity : 1)
+        .animation(.easeOut(duration: 0.15), value: marks.isDragged)
         .simultaneousGesture(dragOut)
     }
 
@@ -898,7 +960,7 @@ struct ItemRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { model.open(item.url) }
-        .dimsWhilePressed(model: model, item: item)
+        .dimsWhilePressed(isDragged: marks.isDragged)
     }
 
     private var promptBlock: some View {
@@ -924,11 +986,11 @@ struct ItemRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: width, alignment: .leading)
                 .accessibilityLabel(Text(slotted.label))
-                .accessibilityAction(named: model.isBookmarked(item) ? "Remove Bookmark" : "Bookmark") { model.toggleBookmark(item) }
+                .accessibilityAction(named: marks.isBookmarked ? "Remove Bookmark" : "Bookmark") { model.toggleBookmark(item) }
                 .accessibilityAction(named: "Copy") { model.copyPost(item) }
                 .overlay(alignment: Alignment(horizontal: .leading, vertical: .lastTextBaseline)) {
                     if let slotMidX = slotted.slotMidX {
-                        PostIcons(model: model, hover: model.listHover, item: item, sizes: sizes, marksBookmarked: marksBookmarked)
+                        PostIcons(model: model, marks: marks, item: item, sizes: sizes, marksBookmarked: marksBookmarked)
                             // Level with the last line's lowercase letters, centred on the room kept for it
                             .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + sizes.source * 0.3 }
                             .offset(x: slotMidX - PostIcons.width / 2)
@@ -957,7 +1019,7 @@ struct ItemRow: View {
         // The panel's column, less its padding
         let width = sizes.column.map { $0 - 2 * Self.panelInset }
         let isLong = width.map { WrapWidths.lineCount(prompt, size: size, width: $0) > PromptType.maxLines } ?? false
-        let isOpen = model.openListPrompts.contains(item.title)
+        let isOpen = marks.isOpen
         let text = Text(styled(prompt, font: Theme.body(size), code: .system(size: sizes.promptCode, design: .monospaced)).tinted(highlight))
             .foregroundStyle(Theme.gist)
             .lineSpacing(spacing)
@@ -1011,13 +1073,13 @@ struct ItemRow: View {
     /// Copy prompt: a small icon, muted like the @handle, that turns into a
     /// green tick for 2 seconds.
     private var promptCopyIcon: some View {
-        let copied = model.isCopied(item, .prompt)
+        let copied = marks.isPromptCopied
         return Button { model.copyPrompt(item) } label: {
             CopyIcon(copied: copied, size: sizes.copyIcon, colour: copied ? Theme.copiedGreen : Theme.muted)
         }
         .buttonStyle(.plain)
         .dragsOut(item, text: item.promptText, model: model, from: "list prompt copy icon")
-        .help(copied ? "Copied" : "Copy prompt, or drag it out")
+        .hoverHint(copied ? "Copied" : "Copy prompt, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy prompt")
     }
 
@@ -1094,11 +1156,14 @@ private struct ShortcutBadge: View {
 }
 
 /// The post's bookmark and Copy icons: shown while the pointer is on the item
-/// (Copy also while it has just copied), muted like the @handle. The bookmark
-/// is filled on a bookmarked post, and stays on one in a search of everything. Copy turns into a green tick for 2 seconds.
+/// (Copy also while it has just copied), muted like the @handle. On a bookmarked
+/// post the bookmark is filled and always shows, except in Bookmarks. Copy turns into a green tick for 2 seconds.
 /// A click on either does its work rather than opening the post.
-/// A view of its own, and the only one watching the hover (`ListHover`), so
-/// the pointer crossing rows redraws two rows' icons and no row.
+/// A view of its own, and the only one reading the hover (`ItemMarks`), so
+/// the pointer crossing rows redraws two rows' icons and no row. They aren't built
+/// until one first shows, as buttons on every row were a good part of building
+/// the List. Then they stay, hidden, so nothing about them is cut short: a tick on
+/// a row the pointer has left (Copy in the right-click menu) still swaps in.
 private struct PostIcons: View {
     /// From the middle of one icon to the middle of the other, and so how wide
     /// each one's target is on the other's side: they never overlap.
@@ -1106,47 +1171,72 @@ private struct PostIcons: View {
     /// Both targets: on the outside each reaches as far as a lone icon's does.
     static let width = gap + CopyIcon.target
 
-    @ObservedObject var model: NotchModel
-    @ObservedObject var hover: ListHover
+    let model: NotchModel
+    let marks: ItemMarks
     let item: Feed.Item
     let sizes: ItemSizes
     let marksBookmarked: Bool
+    @State private var isBuilt: Bool
+
+    init(model: NotchModel, marks: ItemMarks, item: Feed.Item, sizes: ItemSizes, marksBookmarked: Bool) {
+        self.model = model
+        self.marks = marks
+        self.item = item
+        self.sizes = sizes
+        self.marksBookmarked = marksBookmarked
+        // Rebuilt with its tick up, it starts with the tick. From the model,
+        // as reading the mark here would have the whole row redrawn for it.
+        _isBuilt = State(initialValue: model.isCopied(item, .post))
+    }
 
     var body: some View {
-        let copied = model.isCopied(item, .post)
-        let bookmarked = model.isBookmarked(item)
-        let hovered = hover.item == item.title
+        let copied = marks.isPostCopied
+        let bookmarked = marks.isBookmarked
+        let hovered = marks.isHovered
         let showsBookmark = hovered || (marksBookmarked && bookmarked)
         let outside = (CopyIcon.target - Self.gap) / 2
-        HStack(spacing: 0) {
-            Button { model.toggleBookmark(item) } label: {
-                Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: sizes.copyIcon, weight: .medium))
-                    .foregroundStyle(bookmarked ? Theme.headline : Theme.muted)
-                    .frame(width: Self.gap, height: CopyIcon.target)
-                    .padding(.leading, outside)
-                    .contentShape(Rectangle())
+        if copied || showsBookmark || isBuilt {
+            // First built by a copy, it starts as the Copy icon, to swap from
+            let ticked = copied && isBuilt
+            HStack(spacing: 0) {
+                Button { model.toggleBookmark(item) } label: {
+                    BookmarkIcon(isOn: bookmarked, size: sizes.copyIcon, outline: Theme.muted, fill: Theme.headline)
+                        .id(item.url)
+                        .frame(width: Self.gap, height: CopyIcon.target)
+                        .padding(.leading, outside)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(showsBookmark ? 1 : 0)
+                // Removed from the right-click menu, with the pointer off the row: it drains before it goes
+                .animation(bookmarked ? nil : .easeOut(duration: 0.1).delay(0.15), value: bookmarked)
+                .allowsHitTesting(showsBookmark)
+                .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+                Button { model.copyPost(item) } label: {
+                    Image(systemName: ticked ? "checkmark" : "doc.on.doc")
+                        .copySwap(ticked)
+                        .font(.system(size: sizes.copyIcon, weight: ticked ? .bold : .medium))
+                        .foregroundStyle(ticked ? Theme.copiedGreen : Theme.muted)
+                        .frame(width: Self.gap, height: CopyIcon.target)
+                        .padding(.trailing, outside)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
+                .opacity(copied || hovered ? 1 : 0)
+                .allowsHitTesting(copied || hovered)
+                .hoverHint(copied ? "Copied" : "Copy, or drag it out")
             }
-            .buttonStyle(.plain)
-            .opacity(showsBookmark ? 1 : 0)
-            .allowsHitTesting(showsBookmark)
-            .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
-            Button { model.copyPost(item) } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .copySwap(copied)
-                    .font(.system(size: sizes.copyIcon, weight: copied ? .bold : .medium))
-                    .foregroundStyle(copied ? Theme.copiedGreen : Theme.muted)
-                    .frame(width: Self.gap, height: CopyIcon.target)
-                    .padding(.trailing, outside)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
-            .opacity(copied || hovered ? 1 : 0)
-            .allowsHitTesting(copied || hovered)
-            .help(copied ? "Copied" : "Copy, or drag it out")
+            .accessibilityHidden(true)
+            .onAppear { isBuilt = true }
+        } else {
+            // Their place, kept: without it VoiceOver's order through the results
+            // can change, as a long prompt's text is sorted among the rows after it
+            Color.clear
+                .frame(width: Self.width, height: CopyIcon.target)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
     }
 }
 
@@ -1178,7 +1268,7 @@ struct SlottedRuns {
     static func cached(item: Feed.Item, sizes: ItemSizes, width: CGFloat, runs: () -> Runs) -> SlottedRuns {
         let key = Key(item: item, sizes: sizes, width: width)
         if let hit = cache[key] { return hit }
-        // The week's items at a few text sizes; start over rather than grow, as `WrapWidths` does.
+        // 30 days' items at a text size or two; start over rather than grow, as `WrapWidths` does.
         if cache.count > 600 { cache.removeAll() }
         let runs = runs()
         let slotted = runs.withIconSlots(size: sizes.source, gap: PostIcons.gap)
@@ -1273,12 +1363,12 @@ struct ListLabelTopsKey: PreferenceKey {
 /// Right-click on an item: open it, bookmark it, copy it whole, (a prompt) copy just the
 /// prompt, copy its link, or share it. The app's own menu follows.
 struct ItemMenu: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let item: Feed.Item
 
     var body: some View {
         Button("Open post") { model.open(item.url) }
-        Button(model.isBookmarked(item) ? "Remove Bookmark" : "Bookmark") { model.toggleBookmark(item) }
+        Button(model.marks(for: item).isBookmarked ? "Remove Bookmark" : "Bookmark") { model.toggleBookmark(item) }
             .keyboardShortcut("d")
         Button("Copy") { model.copyPost(item) }
         if item.isPrompt {
@@ -1497,7 +1587,7 @@ enum WrapWidths {
 
     private static func cached(_ key: String, _ width: () -> Double) -> CGFloat {
         if let hit = cache[key] { return hit }
-        // Room for the week: a card asks for up to 20 widths and line counts
+        // Room for about two weeks of cards: a card asks for up to 20 widths and line counts
         // (a headline and a gist at each size it may step down to), and at 200
         // a second day wiped the first, so paging back worked them all out
         // again. Under 1 MB full; past that, start over rather than grow.
@@ -1652,6 +1742,12 @@ struct Poster: View {
             .padding(.horizontal, Self.padding)
             .padding(.vertical, 18)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+
+            // Left of "15 / 15"
+            CardRibbon(isOn: model.isBookmarked(card.item), colour: ink)
+                .id(card.item.url)
+                .padding(.trailing, 76)
+                .frame(width: Self.size.width, height: Self.size.height, alignment: .topTrailing)
 
             if model.isSheetOpen {
                 Group {
@@ -2063,7 +2159,7 @@ struct Poster: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(extra.label)
+                .hoverHint(extra.label)
             }
             if fold.shown < extras.count {
                 let rest = Array(extras.dropFirst(fold.shown))
@@ -2071,7 +2167,7 @@ struct Poster: View {
                     Text(LinkFold.more(rest.count)).fontWeight(.semibold)
                 }
                 .buttonStyle(.plain)
-                .help("The other links")
+                .hoverHint("The other links")
             }
         }
         .font(Theme.body(11.5, .medium))
@@ -2090,19 +2186,18 @@ struct Poster: View {
         }
     }
 
-    /// Beside Copy, always shown too: filled on a bookmarked post.
+    /// Beside Copy, always shown too: filled on a bookmarked post, which also has a `CardRibbon`.
     private func bookmarkButton(ink: Color) -> some View {
         let bookmarked = model.isBookmarked(card.item)
         return Button { model.toggleBookmark(card.item) } label: {
-            Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.85))
+            BookmarkIcon(isOn: bookmarked, size: 13, outline: ink.opacity(0.85), fill: ink.opacity(0.85))
+                .id(card.item.url)
                 .frame(width: Self.bookmarkWidth, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
-        .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+        .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
         .accessibilityLabel(bookmarked ? "Remove Bookmark" : "Bookmark")
     }
 
@@ -2132,7 +2227,7 @@ struct Poster: View {
         }
         .padding(.vertical, -7)
         .padding(.trailing, -7)
-        .help(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
+        .hoverHint(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy")
         .accessibilityActions {
             if isPrompt { Button("Copy prompt") { model.copyPrompt(card.item) } }
@@ -2219,14 +2314,13 @@ struct Poster: View {
 /// do, so a click that opens a story is felt before the story opens. The
 /// rows aren't buttons: their links and Copy icon take their own clicks.
 private struct DimsWhilePressed: ViewModifier {
-    @ObservedObject var model: NotchModel
-    let item: Feed.Item
+    let isDragged: Bool
     @State private var isPressed = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(isPressed ? Self.pressedOpacity : 1)
-            .animation(.press, value: isPressed)
+            .opacity(isPressed && !isDragged ? Self.pressedOpacity : 1)
+            .animation(.press, value: isPressed && !isDragged)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !isPressed { isPressed = true } }
@@ -2234,9 +2328,9 @@ private struct DimsWhilePressed: ViewModifier {
             )
             // Dragged out of the notch, the drag session has the mouse and the
             // gesture may never end here: the row's drag-out fade takes over.
-            .onChange(of: model.draggedItem == item) { _, dragged in
-                if dragged { isPressed = false }
-            }
+            // Cleared as the drag ends too, as the press can still be reported
+            // after the drag has started, and would leave the row dim.
+            .onChange(of: isDragged) { isPressed = false }
     }
 
     /// The dim of a pressed plain button on macOS.
@@ -2244,8 +2338,8 @@ private struct DimsWhilePressed: ViewModifier {
 }
 
 private extension View {
-    func dimsWhilePressed(model: NotchModel, item: Feed.Item) -> some View {
-        modifier(DimsWhilePressed(model: model, item: item))
+    func dimsWhilePressed(isDragged: Bool) -> some View {
+        modifier(DimsWhilePressed(isDragged: isDragged))
     }
 }
 
@@ -2424,7 +2518,7 @@ struct ShowFullButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .hoverHint(help)
     }
 }
 
@@ -2459,19 +2553,28 @@ struct SheetHeader: View {
                 .kerning(0.8)
                 .foregroundStyle(titleColour)
             Spacer()
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(closeColour)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
+            SheetCloseButton(colour: closeColour, action: close)
+                .padding(.vertical, -9)
         }
         .frame(height: 12)
+    }
+}
+
+struct SheetCloseButton: View {
+    let colour: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(colour)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, -8)
+        .hoverHint("Close (Esc)")
+        .accessibilityLabel("Close")
     }
 }

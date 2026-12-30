@@ -2,15 +2,19 @@ import AppKit
 import DailyCore
 import SwiftUI
 
-/// ⌘F's field, over List: a magnifying glass, what's typed, the section it's
-/// searching, and a reminder that Esc puts it away. Drawn like the List | Cards
-/// switch. Bookmarks has the same one, for searching only them.
+/// The search box, always over List: a magnifying glass, what's typed, the
+/// section it's searching, and the key that opens it, or once open, leaves it.
+/// Drawn like the List | Cards switch. Bookmarks has the same one, for searching only them.
+///
+/// Until a click, ⌘F or / opens the search it's only a picture of a field. A real
+/// one could take the keyboard as the panel opens, and with it the day's keys
+/// (T, B, V, ?, /, ← and →).
 struct SearchBar: View {
     @ObservedObject var model: NotchModel
     @Environment(\.isSnapshot) private var isSnapshot
 
     static func placeholder(_ scope: WeekSearch.Scope) -> String {
-        scope == .bookmarks ? "Search bookmarks" : "Search the week and bookmarks"
+        scope == .bookmarks ? "Search bookmarks" : "Search the news and bookmarks"
     }
 
     var body: some View {
@@ -18,25 +22,27 @@ struct SearchBar: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.muted)
-            if isSnapshot {
-                // ImageRenderer draws no AppKit views: the field as it looks
+            if isSnapshot || !model.isSearching {
+                // At rest, and in snapshots, as ImageRenderer draws no AppKit views: the field as it looks
                 Text(model.searchQuery.isEmpty ? Self.placeholder(model.searchScope) : model.searchQuery)
                     .font(Theme.body(14))
                     .foregroundStyle(model.searchQuery.isEmpty ? Theme.muted : Theme.headline)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.startSearch() }
             } else {
                 SearchField(model: model)
                     .frame(maxWidth: .infinity)
             }
             SearchSectionButton(model: model)
-            Text("esc")
+            Text(model.isSearching ? "esc" : "⌘F")
                 .font(Theme.body(11, .medium))
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 5)
                 .frame(minHeight: 18)
                 .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border))
-                .help(model.isShowingBookmarks ? "Esc goes back to the day" : "Esc closes the search")
+                .hoverHint(keyHelp)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 12)
@@ -44,12 +50,20 @@ struct SearchBar: View {
         .frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.segmentBackground))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border))
+        .contentShape(Rectangle())
+        // A click anywhere in it but its section menu. Once open, clicks are the field's.
+        .gesture(TapGesture().onEnded { model.startSearch() }, including: model.isSearching ? .subviews : .all)
         .padding(.horizontal, 24)
         .padding(.bottom, 14)
     }
+
+    private var keyHelp: String {
+        guard model.isSearching else { return "⌘F or / searches from List or Cards" }
+        return model.isSearchBlank ? "Esc closes the day" : "Esc goes back to the day"
+    }
 }
 
-/// "All sections ⌄" at the field's end: a menu of the week's sections, to see
+/// "All sections ⌄" at the field's end: a menu of the feed's sections, to see
 /// only one. With one chosen it's named here, with its dot, as its bullets are.
 struct SearchSectionButton: View {
     @ObservedObject var model: NotchModel
@@ -86,20 +100,21 @@ struct SearchSectionButton: View {
                     .onChange(of: proxy.frame(in: .global)) { _, new in frame = new }
             }
         }
-        .help("Show only one section")
+        .hoverHint("Show only one section")
         .accessibilityLabel("Section")
         .accessibilityValue(section.map(WeekSearch.name(ofSection:)) ?? "All sections")
     }
 }
 
-/// The menu "All sections ⌄" opens: every section of the week (or in
+/// The menu "All sections ⌄" opens: every section in the feed (or in
 /// Bookmarks, of the bookmarks) with its dot and
 /// how many items it has, the chosen one ticked. An `NSMenu`, as "+N more" on a
 /// card is (`LinksMenu`), built when it opens.
 @MainActor
 enum SearchSectionMenu {
     static func show(model: NotchModel, under button: CGRect) {
-        guard let view = model.searchField?.window?.contentView else { return }
+        // There's no field until the search opens
+        guard let view = (model.searchField?.window ?? model.listScrollView?.window)?.contentView else { return }
         let menu = NSMenu()
         // Dark on any Mac, as the panel it opens over is.
         menu.appearance = NSAppearance(named: .darkAqua)
@@ -143,6 +158,16 @@ enum SearchSectionMenu {
     }
 }
 
+/// A text field that says when it's in a window, where it can take the caret.
+private final class QueryField: NSTextField {
+    var onWindow: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onWindow?() }
+    }
+}
+
 /// The text field itself: an AppKit one, so typing works as anywhere on the
 /// Mac (accents, other alphabets' input methods, ⌥← and friends). It only
 /// takes typing while the panel is pulled down, and the panel never
@@ -153,7 +178,10 @@ struct SearchField: NSViewRepresentable {
     @ObservedObject var model: NotchModel
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(string: model.searchQuery)
+        let field = QueryField(string: model.searchQuery)
+        field.onWindow = { [weak field, weak coordinator = context.coordinator] in
+            if let field { coordinator?.focusIfAsked(field) }
+        }
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -183,16 +211,7 @@ struct SearchField: NSViewRepresentable {
         if model.searchField !== field { model.searchField = field }
         // Typed here, the model already has it; this is for a rebuilt view.
         if field.currentEditor() == nil, field.stringValue != model.searchQuery { field.stringValue = model.searchQuery }
-        // ⌘F: the caret in the field, what's typed selected. Once it's in a
-        // window: a field built hidden, as Cards switches to List, isn't yet.
-        if context.coordinator.focus != model.searchFocus {
-            DispatchQueue.main.async { [weak field] in
-                guard let field, let window = field.window else { return }
-                context.coordinator.focus = model.searchFocus
-                window.makeFirstResponder(field)
-                field.currentEditor()?.selectAll(nil)
-            }
-        }
+        context.coordinator.focusIfAsked(field)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
@@ -204,6 +223,20 @@ struct SearchField: NSViewRepresentable {
         var focus = -1
 
         init(model: NotchModel) { self.model = model }
+
+        /// ⌘F: the caret in the field, what's typed selected. Once it's in a
+        /// window: a new field isn't always yet, and one built hidden, as Cards
+        /// switches to List, isn't for longer. Left to the next update, that was
+        /// the first key's, and the second key replaced it.
+        func focusIfAsked(_ field: NSTextField) {
+            guard focus != model.searchFocus else { return }
+            DispatchQueue.main.async { [weak self, weak field] in
+                guard let self, let field, let window = field.window, self.focus != self.model.searchFocus else { return }
+                self.focus = self.model.searchFocus
+                window.makeFirstResponder(field)
+                field.currentEditor()?.selectAll(nil)
+            }
+        }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
@@ -217,10 +250,14 @@ struct SearchField: NSViewRepresentable {
 /// first, or with nothing typed newest first, the bookmarks under a label for
 /// each month. They behave as the day's rows do: a click opens one, ⌘1 to ⌘9 the
 /// first nine, ↑ and ↓ step through them, ⌘C, ⌘D, drag out and right-click work on them.
+///
+/// Like the rows, it doesn't watch the model, which would go through every
+/// result on each change to it: what it reads there has to be in `key`.
 struct WeekSearchList: View {
-    @ObservedObject var model: NotchModel
+    let model: NotchModel
     let results: [WeekSearch.Result]
     let query: String
+    let key: DailyList.ContentKey
 
     private var isBookmarks: Bool { model.searchScope == .bookmarks }
     private var isNarrowed: Bool { model.searchSection != nil || !typed.isEmpty }
@@ -238,6 +275,10 @@ struct WeekSearchList: View {
                         .padding(.bottom, 14)
                 }
                 if results.isEmpty { empty(text) }
+                if !mended.isEmpty {
+                    note("No exact match for “\(typed)”. Showing \(mended.map { "“\($0)”" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))).", text)
+                        .padding(.bottom, text.spacing(24))
+                }
             }
             ForEach(shown, id: \.element.id) { index, result in
                 if let group = groups[index] {
@@ -295,30 +336,36 @@ struct WeekSearchList: View {
         return groups
     }
 
-    /// "12 RESULTS", or for a section alone, only the week's, "12 RESULTS THIS
-    /// WEEK". In Bookmarks, "2 OF 8 BOOKMARKS".
+    /// "12 RESULTS", for what's typed or a section alone. In Bookmarks, "2 OF 8 BOOKMARKS".
     private var header: String {
         if isBookmarks {
             let all = model.bookmarks.all.count
             let count = results.filter { model.isBookmarked($0.card.item) }.count
             return "\(count) OF \(all) BOOKMARK\(all == 1 ? "" : "S")"
         }
-        let count = results.isEmpty ? "NO RESULTS" : results.count == 1 ? "1 RESULT" : "\(results.count) RESULTS"
-        return typed.isEmpty ? "\(count) THIS WEEK" : count
+        return results.isEmpty ? "NO RESULTS" : results.count == 1 ? "1 RESULT" : "\(results.count) RESULTS"
     }
 
     @ViewBuilder private func empty(_ text: TextSize) -> some View {
         let section = model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""
-        Group {
-            if isBookmarks {
-                Text(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.")
-            } else {
-                Text("Nothing from the last week or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.")
-            }
+        if isBookmarks {
+            note(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.", text)
+        } else {
+            note("Nothing in the news or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.", text)
         }
-        .font(Theme.body(text.points(14)))
-        .foregroundStyle(Theme.gist)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The spellings the results are for, when what's typed has a typo.
+    private var mended: [String] {
+        var seen = Set<String>()
+        return results.compactMap(\.mended).filter { seen.insert($0).inserted }
+    }
+
+    private func note(_ words: String, _ text: TextSize) -> some View {
+        Text(words)
+            .font(Theme.body(text.points(14)))
+            .foregroundStyle(Theme.gist)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -332,7 +379,7 @@ struct NoBookmarks: View {
             Text("Nothing bookmarked yet")
                 .font(Theme.body(textSize.points(16), .semibold))
                 .foregroundStyle(Theme.headline)
-            Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here after the week’s news has gone.")
+            Text("Point at a post and click \(Image(systemName: "bookmark")), or press ⌘D. Bookmarks stay here until you remove them.")
                 .font(Theme.body(textSize.points(14)))
                 .foregroundStyle(Theme.gist)
         }
