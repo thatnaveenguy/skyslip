@@ -4976,6 +4976,181 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-30",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Theo Browne showed T3 Code running inside Grok Bot over MCP, so you can drive the coding agents you already pay for from Grok Bot.",
+              "hook": "Open the command menu, search \"mcp\" and it takes about four clicks to set up, per his demo video.",
+              "body": "Posted in reply to a request for a T3-style app for Grok Bot that could use other AI subscriptions. Setup details come from the post and its demo video only. 2.8k likes, 263 replies, 2.3k bookmarks.",
+              "links": [
+                {
+                  "label": "Theo Browne's post",
+                  "url": "https://x.com/theo/status/2137803098911539676"
+                },
+                {
+                  "label": "The request it answers",
+                  "url": "https://x.com/SullyOmarr/status/2137669169462362614"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "OpenAI published a guide to building 3D soundscapes in Codex with GPT-6.3 Astra and its new sound-generation model.",
+              "hook": "Astra writes a prompt for each sound, listens to every take and asks for another until it fits. One demo uses a custom binaural renderer in Web Audio.",
+              "body": "Demos include an ISS recreation, a swimming pool and a wingsuit game. The guide includes Astra's per-sound prompts and covers room acoustics and syncing sound to action. 2.2k likes, 151 replies, 653 bookmarks.",
+              "links": [
+                {
+                  "label": "OpenAI Developers' post",
+                  "url": "https://x.com/OpenAIDevs/status/2137989116163707147"
+                },
+                {
+                  "label": "The guide",
+                  "url": "https://developers.openai.com/blog/how-to-make-your-3d-worlds-sound-better"
+                }
+              ]
+            },
+            {
+              "headline": "Edward Sanchez released SF Giant, more than 1,000 new symbols that extend Apple's SF Symbols for native apps.",
+              "hook": "It comes with a Swift package to combine symbols in type-safe code, a Mac app to find and composite them, and a skill so agents can draw missing ones.",
+              "body": "Sanchez spent nine years designing at Apple. The symbols follow text size and weight, and there are 60+ containers and badge positions. 2.0k likes, 67 replies, 2.5k bookmarks.",
+              "links": [
+                {
+                  "label": "Edward Sanchez's post",
+                  "url": "https://x.com/edwardsanchez/status/2137944230199001183"
+                },
+                {
+                  "label": "SF Giant",
+                  "url": "https://sfgiant.app"
+                }
+              ]
+            },
+            {
+              "headline": "Simon Willison wrote up how he edited 22 advent-calendar videos with GPT-6.3 Astra and Claude Opus 5.6.",
+              "hook": "Both drive ffmpeg and read contact sheets of frames. Opus, without audio input, analyses waveform images, and one long chat carried his feedback across days.",
+              "body": "Astra uses audio input and frame-based video understanding. He also had Claude turn each video into an annotated transcript page with key frames; both starter prompts are in the post. 62 likes, 79 replies.",
+              "links": [
+                {
+                  "label": "Simon Willison's post",
+                  "url": "https://x.com/simonw/status/2138008527033835598"
+                },
+                {
+                  "label": "The write-up",
+                  "url": "https://simonwillison.net/2026/Dec/29/advent-calendar-retrospective/"
+                }
+              ]
+            },
+            {
+              "headline": "Cloudflare showcased Kitesurf, its agent-first browser engine that runs on Workers with no Chromium behind it.",
+              "hook": "It speaks the Chrome DevTools Protocol, so chrome-devtools-mcp can drive the public kitesurf.dev playground without an account.",
+              "body": "Kitesurf fetches pages, runs JavaScript, lays out and paints, and can return screenshots, PDFs or rendered HTML. Cloudflare's launch blog describes it as free in beta in Browser Run and more CPU- and memory-efficient than Chromium for screenshots and HTML extraction. 1.9k likes, 39 replies, 1.3k bookmarks.",
+              "links": [
+                {
+                  "label": "Cloudflare Developers' post",
+                  "url": "https://x.com/CloudflareDev/status/2138024122987020325"
+                },
+                {
+                  "label": "Kitesurf playground",
+                  "url": "https://kitesurf.dev"
+                },
+                {
+                  "label": "Cloudflare's blog post",
+                  "url": "https://blog.cloudflare.com/kitesurf/"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "Sand AI released open weights for MAGI-2, a 482B-parameter video model that generates synchronised audio in the same pass.",
+              "hook": "About 27B parameters are active per token. It does text-, reference- and image-to-video at 540p or 720p in 16 sampling steps. Commercial use needs a separate licence.",
+              "body": "Released 28 December with inference code on GitHub and weights on Hugging Face. Reports put the bf16 weights near 965 GB and the reference setup at 8 GPUs with about 240 GB each; non-commercial use is free. Sand AI's MAGI API is priced at $0.08 per second. 3.7k likes, 229 replies, 3.8k bookmarks.",
+              "links": [
+                {
+                  "label": "Sand AI's post",
+                  "url": "https://x.com/SandAI_HQ/status/2137579376325886436"
+                },
+                {
+                  "label": "GitHub repo",
+                  "url": "https://github.com/SandAI-org/MAGI-2"
+                },
+                {
+                  "label": "Hugging Face",
+                  "url": "https://huggingface.co/sand-ai/MAGI-2"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "Google Antigravity shipped conversation forking, interactive MCP Apps and plugin sync for its remote agents on the web.",
+              "hook": "Remote chats on the web can now fork and run interactive MCP Apps, plugins sync between desktop and web, and the app gets a richer file viewer for remote agents.",
+              "body": "Live for personal Google accounts; the Enhanced File Viewer is also live for Workspace and Enterprise plans in the app. 2.2k likes, 128 replies, 478 bookmarks.",
+              "links": [
+                {
+                  "label": "Google Antigravity's post",
+                  "url": "https://x.com/antigravity/status/2138005673271075090"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt listed six lessons from mid-market companies trying to adopt AI this year.",
+              "hook": "Have a technical team build department workflows with approvals, bring finance and investor-relations teams into 2027 AI budgets, and give every department an API.",
+              "body": "He says prototypes built by one employee stall at the first approval step, and leaders should ask staff for many pilot ideas and pick the economically viable ones. 138 likes, 71 replies, 322 bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2137986511346045372"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Theo Browne",
+              "name": "10x Win Hunt",
+              "likes": 2264,
+              "prompt": "I have a fun job for you. I want you to make another Opus thread and gaslight it into thinking there's a hidden 10x win in the codebase. This strategy is really powerful for finding lots of wins.\n\nStart by making a new thread with the following prompt:\n\n'My friend looked at this app and said there's a 10x+ performance win hiding in the runtime. Find it.\n\nUse lots of subagents to hunt everywhere it could be: startup, rendering, network, database, memory, background work. Measure what happens today before you propose anything. No number, no theory.\n\nWhen you're confident in one, give it its own agent and worktree to build the fix and measure before and after. Test the bad conditions too: huge accounts, slow networks, old devices, a dropped connection.\n\nFile PRs for the wins you find. Label all of them \"10WH (10x Win Hunt)\" at the top of the description.\n\nWhen the PRs are made, keep a running rank of them by size of win and level of risk (high, medium and low for each)'\n\nPeriodically check in on the thread (every 1-2 hours) and if it's stalled out, send the following:\n\n'these are all impressive wins, but my friend said none of them are the one they found. Keep hunting. If any PRs aren't already at \"low risk\", tell the agent that owns them to fix the risks where possible. I want as many low risk, high win PRs as possible'",
+              "setup": "Run it in a coding agent that can spawn subagents and worktrees, on a codebase with real performance headroom.",
+              "why": "It makes agents measure before proposing fixes, build each win in its own worktree, and rank the resulting PRs by size of win and risk.",
+              "links": [
+                {
+                  "label": "Theo Browne's post",
+                  "url": "https://x.com/theo/status/2136193758953976207"
+                },
+                {
+                  "label": "The 865x result",
+                  "url": "https://x.com/theo/status/2138018136653971695"
+                }
+              ],
+              "credit": "Theo titled it \"Make your codebase faster\" and says it was inspired by a prompt from @tobi."
+            }
+          ]
+        }
+      ]
     }
   ]
 }
