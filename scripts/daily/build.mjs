@@ -3,7 +3,7 @@
 //
 //   node scripts/daily/build.mjs          checks every day
 //   node scripts/daily/build.mjs <dir>    also writes the site into <dir>:
-//     latest.json   the last 7 days, which the app polls, and $APP_VERSION, the
+//     latest.json   the last 30 days, which the app polls, and $APP_VERSION, the
 //                   app's latest release, when it's set
 //     rss.xml       the last 14 days, for feed readers
 //     index.html    sends a visitor on to the product page
@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 /** Where GitHub Pages serves <dir>. The app has it too: `Preferences.defaultFeedURL`. */
 export const HOST = "skyslip.thecuriousengineer.dev"
 /** How many days the app can page back through. */
-export const FEED_DAYS = 7
+export const FEED_DAYS = 30
 export const RSS_DAYS = 14
 
 export const PROMPTS = "Prompts of the day"

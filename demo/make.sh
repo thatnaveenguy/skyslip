@@ -6,7 +6,7 @@
 #
 # 1. Renders the animation's frames with `Daily --snapshot <dir> --demo`, from
 #    feed.json by default: Thu 10 Dec 2026, kept here because the live feed
-#    only has the last 7 days.
+#    only has the last 30 days.
 # 2. Finds each frame's black notch panel (bbox.swift) and crops it.
 # 3. Builds the SVG (svg.mjs): the crops as JPEGs, an animated clip for the
 #    notch and a pointer, all driven by SMIL, so it plays in WebKit too.
