@@ -21,6 +21,7 @@ final class ShortcutListTests: XCTestCase {
     func testKeysReadAsWords() {
         XCTAssertEqual(row("Open a story in List")?.spokenKeys, "Command 1 to Command 9")
         XCTAssertEqual(row("Keep the panel open as you open")?.spokenKeys, "hold Option")
+        XCTAssertEqual(row(ShortcutList.openFromAnyApp)?.spokenKeys, "Control twice")
         XCTAssertEqual(row("Close")?.spokenKeys, "esc")
         XCTAssertEqual(row("Switch List and Cards")?.spokenKeys, "V")
     }
