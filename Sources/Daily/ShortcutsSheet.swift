@@ -12,7 +12,7 @@ struct ShortcutsLayer: View {
                 switch model.viewMode {
                 case .cards:
                     // One column, all of it in the poster's height
-                    column(groups, rowHeight: 22, spacing: 14)
+                    column(groups, rowHeight: 21, spacing: 12)
                 case .list:
                     HStack(alignment: .top, spacing: 36) {
                         column(Array(groups.prefix(1)), rowHeight: 26, spacing: 18)
@@ -33,19 +33,24 @@ struct ShortcutsLayer: View {
                         .frame(height: 18, alignment: .top)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(group.rows, id: \.title) { row in
-                        HStack(spacing: 4) {
-                            Text(row.title)
-                                .font(Theme.body(13))
-                                .foregroundStyle(Theme.headline)
-                            Spacer(minLength: 8)
-                            ForEach(Array(row.keys.enumerated()), id: \.offset) { _, part in
-                                self.part(part)
+                        let isSwitched = row.title == ShortcutList.openFromAnyApp
+                        HStack(spacing: 8) {
+                            HStack(spacing: 4) {
+                                Text(row.title)
+                                    .font(Theme.body(13))
+                                    .foregroundStyle(Theme.headline)
+                                Spacer(minLength: 8)
+                                ForEach(Array(row.keys.enumerated()), id: \.offset) { _, part in
+                                    self.part(part)
+                                }
                             }
+                            .opacity(isSwitched && !model.opensWithControl ? 0.45 : 1)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(row.title): \(row.spokenKeys)")
+                            if isSwitched { SheetSwitch(label: row.title, isOn: $model.opensWithControl) }
                         }
                         .lineLimit(1)
                         .frame(height: rowHeight)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(row.title): \(row.spokenKeys)")
                     }
                 }
             }
@@ -58,6 +63,30 @@ struct ShortcutsLayer: View {
         case .key(let key): KeyCap(symbol: key, colour: Theme.gist)
         case .word(let word): Text(word).font(Theme.heading(11, .regular)).foregroundStyle(Theme.muted)
         }
+    }
+}
+
+/// A small switch in a sheet's row. Drawn here, as macOS's own is grey in a
+/// panel that isn't its app's active window.
+private struct SheetSwitch: View {
+    let label: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Capsule()
+                .fill(isOn ? Theme.gist : Theme.border)
+                .frame(width: 26, height: 16)
+                .overlay(alignment: isOn ? .trailing : .leading) {
+                    Circle().fill(isOn ? CoverSheetStyle.ground : Theme.muted).padding(2.5)
+                }
+                .contentShape(Rectangle().inset(by: -5))
+        }
+        .buttonStyle(.plain)
+        .help(isOn ? "Turn off" : "Turn on")
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
     }
 }
 

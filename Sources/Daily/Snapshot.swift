@@ -206,6 +206,9 @@ enum Snapshot {
             model.cardArrowKeys = arrows
             guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
         }
+        let controlOff = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .list, unread: false, shortcutsSheet: true)
+        controlOff.opensWithControl = false
+        guard write(scene(controlOff, unread: false, listEnd: false), name: "9e-shortcuts-control-off", to: out) else { return 1 }
 
         // An update: its button in both views and on an older day, then its
         // sheet, in Menu Bar mode too, without notes, and installing.

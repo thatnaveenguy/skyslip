@@ -144,6 +144,14 @@ final class NotchModel: ObservableObject {
             DebugHooks.log("cardArrowKeys \(cardArrowKeys.rawValue)")
         }
     }
+    /// Tapping Control twice opens and closes the day from any app, switched off
+    /// in the Keyboard Shortcuts sheet.
+    @Published var opensWithControl: Bool {
+        didSet {
+            preferences.opensWithControl = opensWithControl
+            DebugHooks.log("opensWithControl \(opensWithControl)")
+        }
+    }
     /// How big List's text is set, and the peek's with it, from the right-click
     /// menu or ⌘+ and ⌘−.
     @Published var textSize: TextSize {
@@ -417,6 +425,7 @@ final class NotchModel: ObservableObject {
         self.viewMode = preferences.viewMode
         self.cardArrowKeys = preferences.cardArrowKeys
         self.textSize = preferences.textSize
+        self.opensWithControl = preferences.opensWithControl
         self.state = NotchState(lastSeenDate: preferences.lastSeenDate, lastPeekedDate: preferences.lastPeekedDate)
     }
 

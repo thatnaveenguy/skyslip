@@ -26,6 +26,7 @@ public final class Preferences: @unchecked Sendable {
         static let placement = "placement"
         static let cardArrowKeys = "cardArrowKeys"
         static let textSize = "textSize"
+        static let opensWithControl = "opensWithControl"
         static let lastSeenDate = "lastSeenDate"
         static let lastPeekedDate = "lastPeekedDate"
         static let etag = "feedETag"
@@ -57,6 +58,13 @@ public final class Preferences: @unchecked Sendable {
     public var textSize: TextSize {
         get { defaults.string(forKey: Key.textSize).flatMap(TextSize.init(rawValue:)) ?? .default }
         set { defaults.set(newValue.rawValue, forKey: Key.textSize) }
+    }
+
+    /// Whether tapping Control twice opens the day from any app. On until
+    /// someone turns it off in the Keyboard Shortcuts sheet.
+    public var opensWithControl: Bool {
+        get { defaults.object(forKey: Key.opensWithControl) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.opensWithControl) }
     }
 
     /// Explicit placement chosen from the right-click menu. `nil` means automatic:

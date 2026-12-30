@@ -32,9 +32,12 @@ public enum ShortcutList {
 
         private static let names: [Character: String] = [
             "⌘": "Command", "⌥": "Option", "↑": "Up arrow", "↓": "Down arrow", "←": "Left arrow", "→": "Right arrow",
-            "↩": "Return", "+": "Plus", "−": "Minus", "?": "Question mark",
+            "↩": "Return", "⌃": "Control", "+": "Plus", "−": "Minus", "?": "Question mark",
         ]
     }
+
+    /// The row with a switch beside it (`Preferences.opensWithControl`).
+    public static let openFromAnyApp = "Open or close from any app"
 
     /// `arrows`: which of ↑ and ↓ is next, so the row names them in the order it says.
     public static func groups(arrows: CardArrowKeys) -> [Group] {
@@ -42,6 +45,7 @@ public enum ShortcutList {
         let previous = next == "↑" ? "↓" : "↑"
         return [
             Group(title: "Getting around", rows: [
+                Row(title: openFromAnyApp, keys: [.key("⌃"), .word("twice")]),
                 Row(title: "Next or previous story", keys: [.key(next), .key(previous)]),
                 Row(title: "Day before or after", keys: [.key("←"), .key("→")]),
                 Row(title: "Back to today", keys: [.key("T")]),
