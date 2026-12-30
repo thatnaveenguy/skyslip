@@ -8,7 +8,7 @@ Every merge to `main` that touches what ships publishes a new [GitHub Release](h
 
 1. Works out the next version (`scripts/next-version.sh`), and checks `WHATS_NEW.md` has its notes under that version (see below).
 2. Checks the version and notes scripts (`scripts/check-scripts.sh`) and runs the tests (`swift test`).
-3. Builds the universal app (`scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
+3. Builds the universal app (`UNIVERSAL=1 scripts/bundle.sh`) with that version stamped into its `Info.plist`. The build number (`CFBundleVersion`) is the workflow's run number.
 4. Signs and notarizes it, if the signing secrets are set (see below).
 5. Packs it two ways: a disk image (`scripts/dmg.sh`) that people open and drag onto the Applications link inside, and a zip. The disk image is mounted and the app inside checked before it ships. With the signing secrets set, the disk image is signed and notarized too.
 6. Writes `install.sh`, the Terminal install (`scripts/install-script.sh`, see below), and signs the zip for updates and writes `appcast.xml` (`scripts/appcast.sh`), if the updates key is set (see below). `scripts/check-release-files.sh` checks both.
@@ -80,13 +80,15 @@ Notarizing twice adds a few minutes to a signed release. Ad-hoc releases leave t
 
 ## Updates
 
-Installed copies update themselves with [Sparkle](https://sparkle-project.org). Once a day they fetch
+Installed copies find updates with [Sparkle](https://sparkle-project.org). Once a day they fetch
 
 ```
 https://github.com/thatnaveenguy/skyslip/releases/latest/download/appcast.xml
 ```
 
-GitHub always serves that link from the newest release, so each release only lists itself. The appcast gives the new version, its build number (Sparkle compares `CFBundleVersion`, the workflow's run number) and the zip's URL and EdDSA signature. The app downloads the zip, refuses it unless the signature matches `SUPublicEDKey` in `Support/Info.plist`, and silently swaps and relaunches once the panel is closed and the Mac is idle for 5 minutes or locked (falling back to install on quit).
+They also fetch it as soon as the news feed names a newer version. When the Release workflow finishes, the Daily workflow publishes `latest.json` again with the latest release in `appVersion`, so awake Macs notice a release within about an hour, and a bad release reaches people that fast too. If the feed names no version, the daily check still finds the update.
+
+GitHub always serves that link from the newest release, so each release only lists itself. The appcast gives the new version, its build number (Sparkle compares `CFBundleVersion`, the workflow's run number) and the zip's URL and EdDSA signature. The appcast also carries the version's lines from `WHATS_NEW.md`, which the app shows with its *Update* button. Once someone installs it, the app downloads the zip, refuses it unless the signature matches `SUPublicEDKey` in `Support/Info.plist`, swaps and relaunches. With *Automatic Updates* on, it does that by itself: it downloads in the background, and silently swaps and relaunches once the panel is closed and the Mac is idle for 5 minutes or locked (falling back to install on quit).
 
 The signing key is free and has nothing to do with Apple: it's an ed25519 key pair made by Sparkle's `generate_keys`. Set it up once:
 
@@ -147,8 +149,9 @@ shasum -a 256 -c SkySlip-X.Y.Z.dmg.sha256
 ## Building a release locally
 
 ```sh
-scripts/bundle.sh                                  # version 0.1.0, build 1, from Support/Info.plist
-VERSION=0.3.1 BUILD_NUMBER=42 scripts/bundle.sh    # stamp a version
-SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
+# UNIVERSAL=1 is what releases ship: Apple silicon and Intel. Without it you get the architecture of the Mac you're on.
+UNIVERSAL=1 scripts/bundle.sh                                  # version 0.1.0, build 1, from Support/Info.plist
+UNIVERSAL=1 VERSION=0.3.1 BUILD_NUMBER=42 scripts/bundle.sh    # stamp a version
+UNIVERSAL=1 SIGN_IDENTITY="Developer ID Application: …" scripts/bundle.sh
 scripts/dmg.sh                                     # build/SkySlip.dmg from build/SkySlip.app
 ```

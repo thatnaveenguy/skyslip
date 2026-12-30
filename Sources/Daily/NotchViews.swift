@@ -21,6 +21,7 @@ struct NotchRootView: View {
         }
         .id(model.renderToken)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.placement == .menuBar ? .topTrailing : .top)
+        .background(MotionProbe(openings: model.watchedOpenings, model: model).animation(modeAnimation, value: model.watchedOpenings))
         .animation(modeAnimation, value: model.mode)
         // List and Cards are different sizes: the shape springs between them as it
         // does between modes, and when the "Showing …" line comes or goes.
@@ -108,6 +109,24 @@ struct NotchRootView: View {
     }
 }
 
+/// Draws nothing: it's animated along with an opening NotchController watches,
+/// and tells the model how far that got. Outside the views `renderToken`
+/// rebuilds, so a rebuild can't make a stalled animation look finished.
+private struct MotionProbe: View, Animatable {
+    var openings: Double
+    let model: NotchModel
+
+    nonisolated var animatableData: Double {
+        get { openings }
+        set { openings = newValue }
+    }
+
+    var body: some View {
+        let _ = model.shownOpenings = openings
+        Color.clear
+    }
+}
+
 /// Right-click anywhere on the panel (or on the menu bar icon in Menu Bar mode).
 /// The app has no Dock icon, so this is where Quit lives.
 struct NotchMenu: View {
@@ -133,7 +152,7 @@ struct NotchMenu: View {
         let updates = model.updates.flatMap { $0.isRunning ? $0 : nil }
         let hasNotes = model.whatsNewSheet != nil
         if let updates {
-            UpdatesMenuItem(model: model, updates: updates)
+            UpdatesMenuItems(model: model, updates: updates)
         }
         if hasNotes {
             Button("What’s New in \(Product.name)") { model.showWhatsNew() }
@@ -181,14 +200,15 @@ struct TextSizePicker: View {
     }
 }
 
-/// "Check for Updates", or "Update to X" once a scheduled check has found
-/// a version it's waiting to show.
-struct UpdatesMenuItem: View {
+/// "Check for Updates", or "Update to X" once a check has found a version, and
+/// "Automatic Updates", ticked while they install by themselves.
+struct UpdatesMenuItems: View {
     let model: NotchModel
     @ObservedObject var updates: Updates
 
     var body: some View {
         Button(updates.waiting.map { "Update to \($0)" } ?? "Check for Updates") { model.checkForUpdates() }
+        Toggle(Updates.automaticTitle, isOn: Binding(get: { updates.isAutomatic }, set: { updates.setAutomatic($0) }))
     }
 }
 
@@ -338,9 +358,14 @@ struct ExpandedView: View {
                     ShortcutsLayer(model: model)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
+                if model.showsUpdateSheet, let updates = model.updates {
+                    UpdateLayer(model: model, updates: updates)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                }
             }
             .animation(.easeOut(duration: 0.2), value: model.whatsNew)
             .animation(.easeOut(duration: 0.2), value: model.showsShortcutsSheet)
+            .animation(.easeOut(duration: 0.2), value: model.showsUpdateSheet)
         }
         .id(day.date)
         .transition(.opacity)
@@ -413,9 +438,13 @@ struct DayNav: View {
                     link("‹ \(DayFormat.link(feed.days[older].date, asOf: feed.latest.date))", help: "Previous day, \(label(feed.days[older].date)) (←)") { model.showOlderDay() }
                 }
                 Spacer()
-                HStack(spacing: 14) {
-                    if !model.isShowingBookmarks { newerLinks }
-                    BookmarksButton(model: model)
+                if let updates = model.updates {
+                    DayNavEnd(model: model, updates: updates, isOlderDay: !model.isShowingBookmarks && feed.newer(than: model.dayIndex) != nil) { newerLinks }
+                } else {
+                    HStack(spacing: 14) {
+                        if !model.isShowingBookmarks { newerLinks }
+                        BookmarksButton(model: model)
+                    }
                 }
             }
             if model.isShowingBookmarks {
@@ -492,6 +521,28 @@ struct DayNav: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The right end of the day's top row while the app can update: the links to
+/// newer days, "Update" and the bookmarks. Its own view, since only this much
+/// has to be drawn again when a version comes on offer.
+private struct DayNavEnd<Links: View>: View {
+    @ObservedObject var model: NotchModel
+    @ObservedObject var updates: Updates
+    /// There are links to newer days, and they need the room: "Update" is its
+    /// icon alone.
+    let isOlderDay: Bool
+    @ViewBuilder let links: Links
+
+    var body: some View {
+        // With the icon too, "16 Dec ›" and "Today" would run into the switch
+        // at the usual spacing.
+        HStack(spacing: isOlderDay && updates.showsButton ? 8 : 14) {
+            if !model.isShowingBookmarks { links }
+            UpdateButton(model: model, updates: updates, isCompact: isOlderDay)
+            BookmarksButton(model: model)
+        }
     }
 }
 
@@ -2535,19 +2586,28 @@ struct SheetHeader: View {
                 .kerning(0.8)
                 .foregroundStyle(titleColour)
             Spacer()
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(closeColour)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -9)
-            .padding(.trailing, -8)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
+            SheetCloseButton(colour: closeColour, action: close)
+                .padding(.vertical, -9)
         }
         .frame(height: 12)
+    }
+}
+
+struct SheetCloseButton: View {
+    let colour: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(colour)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, -8)
+        .help("Close (Esc)")
+        .accessibilityLabel("Close")
     }
 }

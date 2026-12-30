@@ -21,6 +21,11 @@ import DailyCore
 /// a person can. `about` opens the About window and captures it.
 /// `bug-url` logs the link *Report a Bug* would open, without opening it.
 ///
+/// `update:<version>` puts that version on offer in the panel, with this build's
+/// latest notes and without a check, and `update` opens its sheet. Run from
+/// `build/` there's no updater behind it, so its Install does nothing.
+/// `update:none` takes it away.
+///
 /// `check-updates` is the menu's "Check for Updates", and captures Sparkle's
 /// windows every 3 seconds for 30 seconds (its alerts are modal, and block
 /// commands until they close). `windows` captures every
@@ -115,6 +120,12 @@ final class DebugHooks {
             .debounce(for: .milliseconds(700), scheduler: RunLoop.main)
             .sink { [weak self] shown in self?.capture(shown ? "shortcuts" : "shortcuts-closed") }
             .store(in: &cancellables)
+        model.$showsUpdateSheet
+            .dropFirst()
+            .removeDuplicates()
+            .debounce(for: .milliseconds(700), scheduler: RunLoop.main)
+            .sink { [weak self] shown in self?.capture(shown ? "update" : "update-closed") }
+            .store(in: &cancellables)
         model.$copied
             .dropFirst()
             .sink { copied in Self.log("copied \(copied.map { "\($0.what) \"\($0.title)\"" } ?? "cleared")") }
@@ -168,6 +179,11 @@ final class DebugHooks {
             // Pretend this Mac last read the notes of this version ("none" forgets)
             let version = String(seen.dropFirst(15))
             model.setLastSeenWhatsNew(version == "none" ? nil : version)
+        case "update": Self.log("update sheet \(model.showUpdateSheet() ? "shown" : "has nothing to show")")
+        case let update where update.hasPrefix("update:"):
+            let version = String(update.dropFirst(7))
+            let notes = WhatsNewNotes.shipped?.releases.first?.items ?? []
+            model.updates?.pretend(version == "none" ? nil : UpdateOffer(version: version, notes: notes))
         case "check-updates": checkForUpdatesAndCapture()
         case "windows": captureOtherWindows()
         case "focus":
@@ -393,7 +409,7 @@ final class DebugHooks {
     }
 
     private func captureOtherWindows() {
-        let windows = NSApp.windows.filter { $0.isVisible && $0 !== panel }
+        let windows = NSApp.windows.filter { $0.isVisible && !($0 is NotchPanel) }
         if windows.isEmpty { Self.log("no other windows") }
         for window in windows {
             let f = window.frame
@@ -408,8 +424,8 @@ final class DebugHooks {
 
     private func showAndCaptureAbout() {
         model.showAbout()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, panel] in
-            guard let about = NSApp.windows.first(where: { $0.isVisible && $0 !== panel }) else { return Self.log("no About window") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let about = NSApp.windows.first(where: { $0.isVisible && !($0 is NotchPanel) }) else { return Self.log("no About window") }
             self?.capture("about", window: about.windowNumber)
         }
     }

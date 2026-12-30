@@ -146,6 +146,9 @@ final class MenuBarStatusItem: NSObject {
         if let updates {
             let title = updates.waiting.map { "Update to \($0)" } ?? "Check for Updates"
             menu.addItem(makeItem(title, action: #selector(checkForUpdates)))
+            let automatic = makeItem(Updates.automaticTitle, action: #selector(toggleAutomaticUpdates))
+            automatic.state = updates.isAutomatic ? .on : .off
+            menu.addItem(automatic)
         }
         let hasNotes = model.whatsNewSheet != nil
         if hasNotes {
@@ -182,6 +185,10 @@ final class MenuBarStatusItem: NSObject {
     @objc private func showShortcuts() { model.showShortcutsSheet() }
     @objc private func showWhatsNew() { model.showWhatsNew() }
     @objc private func checkForUpdates() { model.checkForUpdates() }
+    @objc private func toggleAutomaticUpdates() {
+        guard let updates = model.updates else { return }
+        updates.setAutomatic(!updates.isAutomatic)
+    }
     @objc private func reportBug() { model.reportBug() }
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
