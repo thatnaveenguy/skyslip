@@ -275,6 +275,10 @@ struct WeekSearchList: View {
                         .padding(.bottom, 14)
                 }
                 if results.isEmpty { empty(text) }
+                if !mended.isEmpty {
+                    note("No exact match for “\(typed)”. Showing \(mended.map { "“\($0)”" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))).", text)
+                        .padding(.bottom, text.spacing(24))
+                }
             }
             ForEach(shown, id: \.element.id) { index, result in
                 if let group = groups[index] {
@@ -344,16 +348,24 @@ struct WeekSearchList: View {
 
     @ViewBuilder private func empty(_ text: TextSize) -> some View {
         let section = model.searchSection.map { " in \(WeekSearch.name(ofSection: $0))" } ?? ""
-        Group {
-            if isBookmarks {
-                Text(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.")
-            } else {
-                Text("Nothing in the news or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.")
-            }
+        if isBookmarks {
+            note(typed.isEmpty ? "No bookmarks\(section)." : "None of your bookmarks match “\(typed)”\(section). Search looks in headlines, gists and @handles.", text)
+        } else {
+            note("Nothing in the news or your bookmarks matches “\(typed)”\(section). Search looks in headlines, gists and @handles.", text)
         }
-        .font(Theme.body(text.points(14)))
-        .foregroundStyle(Theme.gist)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The spellings the results are for, when what's typed has a typo.
+    private var mended: [String] {
+        var seen = Set<String>()
+        return results.compactMap(\.mended).filter { seen.insert($0).inserted }
+    }
+
+    private func note(_ words: String, _ text: TextSize) -> some View {
+        Text(words)
+            .font(Theme.body(text.points(14)))
+            .foregroundStyle(Theme.gist)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
