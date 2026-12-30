@@ -2,9 +2,13 @@ import AppKit
 import DailyCore
 import SwiftUI
 
-/// ⌘F's field, over List: a magnifying glass, what's typed, the section it's
-/// searching, and a reminder that Esc puts it away. Drawn like the List | Cards
-/// switch. Bookmarks has the same one, for searching only them.
+/// The search box, always over List: a magnifying glass, what's typed, the
+/// section it's searching, and the key that opens it, or once open, leaves it.
+/// Drawn like the List | Cards switch. Bookmarks has the same one, for searching only them.
+///
+/// Until a click or ⌘F opens the search it's only a picture of a field. A real
+/// one could take the keyboard as the panel opens, and with it the day's keys
+/// (T, B, V, ?, ← and →).
 struct SearchBar: View {
     @ObservedObject var model: NotchModel
     @Environment(\.isSnapshot) private var isSnapshot
@@ -18,25 +22,27 @@ struct SearchBar: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.muted)
-            if isSnapshot {
-                // ImageRenderer draws no AppKit views: the field as it looks
+            if isSnapshot || !model.isSearching {
+                // At rest, and in snapshots, as ImageRenderer draws no AppKit views: the field as it looks
                 Text(model.searchQuery.isEmpty ? Self.placeholder(model.searchScope) : model.searchQuery)
                     .font(Theme.body(14))
                     .foregroundStyle(model.searchQuery.isEmpty ? Theme.muted : Theme.headline)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.startSearch() }
             } else {
                 SearchField(model: model)
                     .frame(maxWidth: .infinity)
             }
             SearchSectionButton(model: model)
-            Text("esc")
+            Text(model.isSearching ? "esc" : "⌘F")
                 .font(Theme.body(11, .medium))
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 5)
                 .frame(minHeight: 18)
                 .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border))
-                .help(model.isShowingBookmarks ? "Esc goes back to the day" : "Esc closes the search")
+                .help(keyHelp)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 12)
@@ -44,8 +50,16 @@ struct SearchBar: View {
         .frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.segmentBackground))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border))
+        .contentShape(Rectangle())
+        // A click anywhere in it but its section menu. Once open, clicks are the field's.
+        .gesture(TapGesture().onEnded { model.startSearch() }, including: model.isSearching ? .subviews : .all)
         .padding(.horizontal, 24)
         .padding(.bottom, 14)
+    }
+
+    private var keyHelp: String {
+        guard model.isSearching else { return "⌘F searches from List or Cards" }
+        return model.isShowingBookmarks ? "Esc goes back to the day" : "Esc closes the search"
     }
 }
 
@@ -99,7 +113,8 @@ struct SearchSectionButton: View {
 @MainActor
 enum SearchSectionMenu {
     static func show(model: NotchModel, under button: CGRect) {
-        guard let view = model.searchField?.window?.contentView else { return }
+        // There's no field until the search opens
+        guard let view = (model.searchField?.window ?? model.listScrollView?.window)?.contentView else { return }
         let menu = NSMenu()
         // Dark on any Mac, as the panel it opens over is.
         menu.appearance = NSAppearance(named: .darkAqua)
