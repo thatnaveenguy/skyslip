@@ -9,7 +9,7 @@
 
 
 <p align="center">
-  <img src="docs/notch-demo.svg" width="632" alt="A MacBook's notch growing small wings with the day's section colours and a count, dropping down with the top story, then opening the day as a list, switching to cards, bookmarking the first, flicking through to a prompt card, opening its full prompt, and finding the bookmarked story in Bookmarks">
+  <img src="docs/notch-demo.svg" width="632" alt="A MacBook's notch growing small wings with the day's section colours and a count, dropping down with the top story, then opening the day as a list, switching to cards, flicking through to a prompt card, bookmarking it, opening its full prompt, and finding it in Bookmarks">
 </p>
 
 <div align="center">
