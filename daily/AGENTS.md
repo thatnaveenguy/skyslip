@@ -1,6 +1,6 @@
 # Daily AI news: how to add a day
 
-This folder holds the daily AI news the app shows. Pushing or merging a day onto `main` publishes it: `.github/workflows/daily.yml` checks every day, then builds the app's feed (the last 7 days) and the RSS feed (the last 14). `CLAUDE.md` is a symlink to this file, so every agent reads the same rules.
+This folder holds the daily AI news the app shows. Pushing or merging a day onto `main` publishes it: `.github/workflows/daily.yml` checks every day, then builds the app's feed (the last 30 days) and the RSS feed (the last 14). `CLAUDE.md` is a symlink to this file, so every agent reads the same rules.
 
 ## Where a day goes
 

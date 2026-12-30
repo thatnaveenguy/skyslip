@@ -67,12 +67,13 @@ test("a mistake in a day fails, naming where it is", () => {
 })
 
 test("the feed has what every released version of the app needs", () => {
-  const days = Array.from({ length: 9 }, (_, i) => day(`2026-12-0${9 - i}`))
+  // More days than the feed holds, newest first
+  const days = Array.from({ length: FEED_DAYS + 5 }, (_, i) => day(new Date(Date.UTC(2026, 11, 31 - i)).toISOString().slice(0, 10)))
   days[0].sections.push({ heading: "Prompts of the day", items: [prompt] })
   const feed = buildFeed(days, product.productPage)
   assert.equal(feed.version, 1)
   assert.equal(feed.earlier, null)
-  assert.equal(feed.days.length, FEED_DAYS)
+  assert.deepEqual(feed.days.map(d => d.date), days.slice(0, FEED_DAYS).map(d => d.date))
   assert.ok(feed.days.every(d => d.url === product.productPage))
   const [top, prompts] = feed.days[0].sections
   assert.equal(top.accent, top.shades[0])
