@@ -242,7 +242,16 @@ final class NotchModel: ObservableObject {
     /// under the pointer changes what's drawn.
     var listItemFrames: [String: CGRect] = [:] {
         // An item opening or closing moves the ones under a resting pointer
-        didSet { if listPointer != nil { updateHoveredItem() } }
+        didSet {
+            if listPointer != nil { updateHoveredItem() }
+            if let pending = stepAfterExpand, pending.limit == resultLimit {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let pending = self.stepAfterExpand, pending.limit == self.resultLimit else { return }
+                    self.stepAfterExpand = nil
+                    self.stepList(.next, animated: pending.animated)
+                }
+            }
+        }
     }
     private var listPointer: CGPoint?
     /// Where each section's label starts, by heading, in the List's own
@@ -254,6 +263,9 @@ final class NotchModel: ObservableObject {
     /// Where an animated ↑ or ↓ is taking the List, until it gets there: a
     /// quick second press goes on from there, not from partway.
     private var listScrollTarget: CGFloat?
+    /// A ↓ press at the end of a search page, waiting for *Show more*'s rows to
+    /// lay out before stepping into them (and keeping a held ↓ from expanding twice).
+    private var stepAfterExpand: (limit: Int, animated: Bool)?
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
     @Published private(set) var openListPrompts: Set<String> = [] {
@@ -286,9 +298,9 @@ final class NotchModel: ObservableObject {
     /// only what's bookmarked.
     @Published private(set) var searchScope = WeekSearch.Scope.week
     /// How many results are built at most, until Show more (`showMoreResults`):
-    /// the List lays all its rows out at once, and bookmarks can be any number.
-    @Published private(set) var resultLimit = NotchModel.resultPage
-    static let resultPage = 75
+    /// the List lays all its rows out at once, so news searches start small and
+    /// Bookmarks keeps a longer page (`WeekSearch.Scope.firstPage`).
+    @Published private(set) var resultLimit = WeekSearch.Scope.week.firstPage
     /// What's bookmarked. Read from its file when the day first opens.
     @Published private(set) var bookmarks = Bookmarks() {
         didSet { updateMarks() }
@@ -709,12 +721,20 @@ final class NotchModel: ObservableObject {
     /// repeat or Reduce Motion is on.
     func stepList(_ move: ScrollPager.Move, animated: Bool) {
         guard viewMode == .list, !isCovered, let scroll = listScrollView, let document = scroll.documentView else { return }
+        if move == .previous { stepAfterExpand = nil }
         let clip = scroll.contentView
         let viewport = clip.bounds.height
         let maxOffset = max(0, document.frame.height - viewport)
         let offset = listScrollTarget ?? clip.bounds.origin.y
         let stops = ListKeyScroll.stops(labelTops: listLabelTops.values.map(Double.init), itemTops: listItemFrames.values.map { Double($0.minY) })
-        guard let target = ListKeyScroll.target(from: Double(offset), forward: move == .next, stops: stops, viewport: Double(viewport), maxOffset: Double(maxOffset)) else { return }
+        guard let target = ListKeyScroll.target(from: Double(offset), forward: move == .next, stops: stops, viewport: Double(viewport), maxOffset: Double(maxOffset)) else {
+            // At the bottom of a paged search, ↓ loads the next page and steps into it
+            if move == .next, stepAfterExpand == nil, let results = searchResults, results.count > resultLimit {
+                showMoreResults()
+                stepAfterExpand = (limit: resultLimit, animated: animated)
+            }
+            return
+        }
         let origin = NSPoint(x: clip.bounds.origin.x, y: CGFloat(target))
         DebugHooks.log("list step \(move) \(Int(offset)) -> \(Int(target)) of \(Int(maxOffset))")
         if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -1069,7 +1089,10 @@ final class NotchModel: ObservableObject {
 
     /// Show more, at the end of a long list of results.
     func showMoreResults() {
-        resultLimit += Self.resultPage
+        let next = searchScope.nextLimit(after: resultLimit)
+        guard next != resultLimit else { return }
+        resultLimit = next
+        DebugHooks.log("showMore limit=\(resultLimit)")
     }
 
     /// Search the News from the menu: every day, from Bookmarks too.
@@ -1090,6 +1113,7 @@ final class NotchModel: ObservableObject {
         if viewMode != .list { switchView(to: .list) }
         if !isSearching {
             searchScope = scope
+            resultLimit = scope.firstPage
             isSearching = true
             DebugHooks.log("search open \(scope)")
         }
@@ -1143,7 +1167,8 @@ final class NotchModel: ObservableObject {
     }
 
     private func searchChanged() {
-        resultLimit = Self.resultPage
+        stepAfterExpand = nil
+        resultLimit = searchScope.firstPage
         scrollListToTop()
         DebugHooks.log("search \"\(searchQuery)\" section=\(searchSection ?? "all") results=\(searchResults.map { "\($0.count)" } ?? "day")")
     }
@@ -1155,7 +1180,8 @@ final class NotchModel: ObservableObject {
         searchQuery = ""
         searchSection = nil
         searchScope = .week
-        resultLimit = Self.resultPage
+        stepAfterExpand = nil
+        resultLimit = searchScope.firstPage
         removedBookmarks = []
         viewBeforeBookmarks = nil
         searchIndex = nil
@@ -1456,6 +1482,7 @@ final class NotchModel: ObservableObject {
             model.searchQuery = search
             model.searchSection = searchSection
             model.searchScope = searchScope
+            model.resultLimit = searchScope.firstPage
         }
         model.bookmarks = Bookmarks(bookmarks)
         model.removedBookmarks = removedBookmarks
