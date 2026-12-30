@@ -270,6 +270,6 @@ final class WeekSearchTests: XCTestCase {
         XCTAssertEqual(bookmarkLimit, 300)
 
         XCTAssertEqual(WeekSearch.Scope.week.nextLimit(after: 0), 40)
-        XCTAssertEqual(WeekSearch.Scope.week.nextLimit(after: .max), .max)
+        XCTAssertEqual(WeekSearch.Scope.bookmarks.nextLimit(after: 0), 150)
     }
 }

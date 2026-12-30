@@ -244,13 +244,7 @@ final class NotchModel: ObservableObject {
         // An item opening or closing moves the ones under a resting pointer
         didSet {
             if listPointer != nil { updateHoveredItem() }
-            if let pending = stepAfterExpand, pending.limit == resultLimit {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, let pending = self.stepAfterExpand, pending.limit == self.resultLimit else { return }
-                    self.stepAfterExpand = nil
-                    self.stepList(.next, animated: pending.animated)
-                }
-            }
+            finishStepAfterExpand()
         }
     }
     private var listPointer: CGPoint?
@@ -263,9 +257,10 @@ final class NotchModel: ObservableObject {
     /// Where an animated ↑ or ↓ is taking the List, until it gets there: a
     /// quick second press goes on from there, not from partway.
     private var listScrollTarget: CGFloat?
-    /// A ↓ press at the end of a search page, waiting for *Show more*'s rows to
-    /// lay out before stepping into them (and keeping a held ↓ from expanding twice).
-    private var stepAfterExpand: (limit: Int, animated: Bool)?
+    /// A press for the next item at the end of a search page, waiting for
+    /// *Show more*'s rows to lay out before carrying on to the next row (and
+    /// keeping a held key from expanding twice).
+    private var stepAfterExpand: (limit: Int, offset: CGFloat, animated: Bool)?
     /// Long prompts opened past their 7-line fold in List, by their text. Kept
     /// here, not in the view, as the views are rebuilt after every change.
     @Published private(set) var openListPrompts: Set<String> = [] {
@@ -349,7 +344,10 @@ final class NotchModel: ObservableObject {
 
     private func coverChanged() {
         updateHoveredItem()
-        if isCovered { showShortcutHints(false) }
+        if isCovered {
+            stepAfterExpand = nil
+            showShortcutHints(false)
+        }
     }
     /// Bumped to rebuild the views from scratch (see NotchController's occlusion handling).
     @Published var renderToken = 0
@@ -719,8 +717,8 @@ final class NotchModel: ObservableObject {
     /// ↑ or ↓ in List: the next or previous item to the top, as the same key
     /// moves Cards a card (`ListKeyScroll`). Animated unless it's a held key's
     /// repeat or Reduce Motion is on.
-    func stepList(_ move: ScrollPager.Move, animated: Bool) {
-        guard viewMode == .list, !isCovered, let scroll = listScrollView, let document = scroll.documentView else { return }
+    func stepList(_ move: ScrollPager.Move, animated: Bool, canExpand: Bool = true) {
+        guard mode == .expanded, viewMode == .list, !isCovered, let scroll = listScrollView, let document = scroll.documentView else { return }
         if move == .previous { stepAfterExpand = nil }
         let clip = scroll.contentView
         let viewport = clip.bounds.height
@@ -728,13 +726,15 @@ final class NotchModel: ObservableObject {
         let offset = listScrollTarget ?? clip.bounds.origin.y
         let stops = ListKeyScroll.stops(labelTops: listLabelTops.values.map(Double.init), itemTops: listItemFrames.values.map { Double($0.minY) })
         guard let target = ListKeyScroll.target(from: Double(offset), forward: move == .next, stops: stops, viewport: Double(viewport), maxOffset: Double(maxOffset)) else {
-            // At the bottom of a paged search, ↓ loads the next page and steps into it
-            if move == .next, stepAfterExpand == nil, let results = searchResults, results.count > resultLimit {
+            // At the bottom of a paged search, a press for the next item loads
+            // the next page and carries on to the next row once it lays out.
+            if canExpand, move == .next, stepAfterExpand == nil, let results = searchResults, results.count > resultLimit {
                 showMoreResults()
-                stepAfterExpand = (limit: resultLimit, animated: animated)
+                stepAfterExpand = (limit: resultLimit, offset: offset, animated: animated)
             }
             return
         }
+        stepAfterExpand = nil
         let origin = NSPoint(x: clip.bounds.origin.x, y: CGFloat(target))
         DebugHooks.log("list step \(move) \(Int(offset)) -> \(Int(target)) of \(Int(maxOffset))")
         if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -754,6 +754,20 @@ final class NotchModel: ObservableObject {
             clip.setBoundsOrigin(origin)
         }
         scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Carries on to the next row once *Show more*'s rows have laid out.
+    /// Runs async so label tops (reported in a separate preference callback)
+    /// and the scroll document's height are up to date too.
+    private func finishStepAfterExpand() {
+        guard let pending = stepAfterExpand, pending.limit == resultLimit else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let pending = self.stepAfterExpand, pending.limit == self.resultLimit else { return }
+            self.stepAfterExpand = nil
+            let current = self.listScrollTarget ?? self.listScrollView?.contentView.bounds.origin.y
+            guard let current, abs(current - pending.offset) <= 1 else { return }
+            self.stepList(.next, animated: pending.animated, canExpand: false)
+        }
     }
 
     /// ⌘+ (+1) or ⌘− (−1) in List: a size bigger or smaller, or at either end
@@ -1089,9 +1103,8 @@ final class NotchModel: ObservableObject {
 
     /// Show more, at the end of a long list of results.
     func showMoreResults() {
-        let next = searchScope.nextLimit(after: resultLimit)
-        guard next != resultLimit else { return }
-        resultLimit = next
+        stepAfterExpand = nil
+        resultLimit = searchScope.nextLimit(after: resultLimit)
         DebugHooks.log("showMore limit=\(resultLimit)")
     }
 
@@ -1375,7 +1388,10 @@ final class NotchModel: ObservableObject {
         // After `state`, never before: storing it can lay the views out with the
         // old mode, and the new count would then be drawn ahead of the opening.
         if modeChanged && watchesOpening { watchedOpenings += 1 }
-        if state.mode != .expanded { closeCover() }
+        if state.mode != .expanded {
+            stepAfterExpand = nil
+            closeCover()
+        }
         if state.phase != before {
             DebugHooks.log("phase \(before) -> \(state.phase) (mode=\(state.mode)) from \(caller)")
         }

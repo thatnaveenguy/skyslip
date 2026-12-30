@@ -26,8 +26,7 @@ public enum WeekSearch {
         /// The next page limit when *Show more* runs: doubles each time so
         /// hundreds of matches take a handful of steps without a big first jump.
         public func nextLimit(after limit: Int) -> Int {
-            let (doubled, overflow) = max(firstPage, limit).multipliedReportingOverflow(by: 2)
-            return overflow ? .max : doubled
+            max(firstPage, limit) * 2
         }
     }
 
