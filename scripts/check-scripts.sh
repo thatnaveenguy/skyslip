@@ -42,4 +42,5 @@ fi
 "$NOTES/scripts/whats-new.sh" stamp 0.2.0
 "$NOTES/scripts/whats-new.sh" check
 test "$("$NOTES/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
+test "$("$NOTES/scripts/whats-new.sh" lines 0.2.0)" = '- **A.** b. <!-- icon: star -->'
 test "$("$NOTES/scripts/whats-new.sh" notes 0.1.0)" = '- **C.** d.'
