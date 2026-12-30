@@ -1292,6 +1292,11 @@ final class NotchController {
             // ⌃ and ⌥ keys do nothing, but for ⌥Space, below
             let isSpace = event.keyCode == 49
             if !modifiers.isDisjoint(with: [.control, .option]), !(isSpace && modifiers.isOptionAlone) { return true }
+            // /: the search, as ⌘F, over a sheet too
+            if ShortcutList.isSlash(event.characters) {
+                if !event.isARepeat { model.startSearch() }
+                return true
+            }
             // ?: every shortcut, over the day (in place of What's New), and away again
             if ShortcutList.isQuestionMark(event.characters) {
                 guard !event.isARepeat else { return true }
@@ -1372,10 +1377,10 @@ final class NotchController {
     }
 
     /// A key while the search field is open. Typing goes to the field: letters
-    /// (T, B, V and ? too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
+    /// (T, B, V, ? and / too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
     /// text selected in it, which with no Edit menu in the menu bar would
     /// otherwise do nothing. The day's keys work on the results: Esc closes the
-    /// search (the next Esc closes the day), Return opens the result at the
+    /// search, or with nothing searched for, the day (`NotchModel.escapeSearch`), Return opens the result at the
     /// top, ↑ and ↓ step through them. Nil for keys that carry on as in List
     /// (↑, ↓, ⌘C, ⌘D, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
     /// (Japanese, Chinese…), every key is its own.
@@ -1397,7 +1402,7 @@ final class NotchController {
         }
         switch event.keyCode {
         case 53: // Esc
-            model.closeSearch()
+            model.escapeSearch()
             return true
         case 36, 76: // Return, Enter
             if !event.isARepeat { model.openSearchResultForKeyboard(keepingPanel: flags.isOptionAlone) }
@@ -1405,6 +1410,9 @@ final class NotchController {
         case 125, 126: // ↓, ↑
             return flags.isEmpty ? nil : false
         case 48: // Tab: nowhere else to go
+            return true
+        case _ where event.isARepeat && model.searchQuery.isEmpty && ShortcutList.isSlash(event.characters):
+            // Still held from opening the search: it isn't typing yet
             return true
         default:
             // Typing, with the caret back in the field if a click took it away

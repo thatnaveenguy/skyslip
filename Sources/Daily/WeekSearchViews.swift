@@ -6,9 +6,9 @@ import SwiftUI
 /// section it's searching, and the key that opens it, or once open, leaves it.
 /// Drawn like the List | Cards switch. Bookmarks has the same one, for searching only them.
 ///
-/// Until a click or ⌘F opens the search it's only a picture of a field. A real
+/// Until a click, ⌘F or / opens the search it's only a picture of a field. A real
 /// one could take the keyboard as the panel opens, and with it the day's keys
-/// (T, B, V, ?, ← and →).
+/// (T, B, V, ?, /, ← and →).
 struct SearchBar: View {
     @ObservedObject var model: NotchModel
     @Environment(\.isSnapshot) private var isSnapshot
@@ -58,8 +58,8 @@ struct SearchBar: View {
     }
 
     private var keyHelp: String {
-        guard model.isSearching else { return "⌘F searches from List or Cards" }
-        return model.isShowingBookmarks ? "Esc goes back to the day" : "Esc closes the search"
+        guard model.isSearching else { return "⌘F or / searches from List or Cards" }
+        return model.isSearchBlank ? "Esc closes the day" : "Esc goes back to the day"
     }
 }
 

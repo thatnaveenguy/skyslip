@@ -264,7 +264,7 @@ final class NotchModel: ObservableObject {
     @Published private(set) var draggedItem: Feed.Item? {
         didSet { updateMarks() }
     }
-    /// The search over List is open, by ⌘F or a click on its box, which shows
+    /// The search over List is open, by ⌘F, / or a click on its box, which shows
     /// there either way. Closing the day, switching to
     /// Cards or going to another day ends it. Opening a result doesn't: the next
     /// pull-down still has the results, to open more.
@@ -1012,6 +1012,17 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    /// Nothing typed and no section chosen: the search is open, over the day as
+    /// it was. Bookmarks always show something of their own.
+    var isSearchBlank: Bool { isSearching && searchResults == nil }
+
+    /// Esc while searching: back to the day, or if that's what List shows
+    /// already, the day closes. The box is there either way, so a first Esc that
+    /// only took the caret out of it looked like nothing had happened.
+    func escapeSearch() {
+        if isSearchBlank { collapse() } else { closeSearch() }
+    }
+
     /// Esc in the field, "‹ Fri" and the bookmark button again: from Bookmarks,
     /// back to the day in the view it was in; from the news search, the day.
     func closeSearch() {
@@ -1067,7 +1078,7 @@ final class NotchModel: ObservableObject {
         startSearch()
     }
 
-    /// ⌘F, or a click on the search box: opens the search over List, from Cards
+    /// ⌘F, /, or a click on the search box: opens the search over List, from Cards
     /// too, with the caret in the box.
     /// Pressed again, it selects what's typed, and in Bookmarks stays there.
     func startSearch(in scope: WeekSearch.Scope = .week) {

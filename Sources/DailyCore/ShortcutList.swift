@@ -32,7 +32,7 @@ public enum ShortcutList {
 
         private static let names: [Character: String] = [
             "⌘": "Command", "⌥": "Option", "↑": "Up arrow", "↓": "Down arrow", "←": "Left arrow", "→": "Right arrow",
-            "↩": "Return", "⌃": "Control", "+": "Plus", "−": "Minus", "?": "Question mark",
+            "↩": "Return", "⌃": "Control", "+": "Plus", "−": "Minus", "?": "Question mark", "/": "Slash",
         ]
     }
 
@@ -50,7 +50,7 @@ public enum ShortcutList {
                 Row(title: "Day before or after", keys: [.key("←"), .key("→")]),
                 Row(title: "Back to today", keys: [.key("T")]),
                 Row(title: "Switch List and Cards", keys: [.key("V")]),
-                Row(title: "Search the news", keys: [.key("⌘F")]),
+                Row(title: "Search the news", keys: [.key("⌘F"), .word("or"), .key("/")]),
                 Row(title: "Show bookmarks", keys: [.key("B")]),
                 Row(title: "Close", keys: [.key("esc")]),
             ]),
@@ -73,5 +73,11 @@ public enum ShortcutList {
     /// it types, as "?" is on a different key from one layout to the next.
     public static func isQuestionMark(_ characters: String?) -> Bool {
         characters == "?" || characters == "؟"
+    }
+
+    /// Whether a key typed `characters` is "/", which opens the search. By what
+    /// it types too: on a German keyboard it's ⇧7.
+    public static func isSlash(_ characters: String?) -> Bool {
+        characters == "/"
     }
 }
