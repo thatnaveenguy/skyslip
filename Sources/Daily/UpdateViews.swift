@@ -29,7 +29,7 @@ struct UpdateButton: View {
             .onHover { isHovered = $0 }
             // The bookmark's own circle has room around its icon already
             .padding(.trailing, isCompact ? -4 : -6)
-            .help("\(Product.name) \(offer.version) is ready")
+            .hoverHint("\(Product.name) \(offer.version) is ready")
             .accessibilityLabel("Update to \(offer.version)")
         }
     }
@@ -65,7 +65,7 @@ struct UpdateLayer: View {
                     Text("See what changed ↗").underline().font(Theme.body(13)).foregroundStyle(Theme.gist)
                 }
                 .buttonStyle(.plain)
-                .help(url.absoluteString)
+                .hoverHint(url.absoluteString)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

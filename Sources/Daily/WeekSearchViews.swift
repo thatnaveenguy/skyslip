@@ -42,7 +42,7 @@ struct SearchBar: View {
                 .padding(.horizontal, 5)
                 .frame(minHeight: 18)
                 .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border))
-                .help(keyHelp)
+                .hoverHint(keyHelp)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 12)
@@ -100,7 +100,7 @@ struct SearchSectionButton: View {
                     .onChange(of: proxy.frame(in: .global)) { _, new in frame = new }
             }
         }
-        .help("Show only one section")
+        .hoverHint("Show only one section")
         .accessibilityLabel("Section")
         .accessibilityValue(section.map(WeekSearch.name(ofSection:)) ?? "All sections")
     }

@@ -497,7 +497,7 @@ struct DayNav: View {
             .buttonStyle(.plain)
             .font(Theme.body(12))
             .foregroundStyle(Theme.muted)
-            .help(help)
+            .hoverHint(help)
     }
 
     private func segment(_ mode: ViewMode, _ label: String) -> some View {
@@ -566,7 +566,7 @@ private struct BookmarksButton: View {
         .onHover { isHovered = $0 }
         // The icon, not the edge of its circle, in line with the text under it
         .padding(.trailing, -7)
-        .help(on ? "Back to the day (Esc)" : "Bookmarks (B)")
+        .hoverHint(on ? "Back to the day (Esc)" : "Bookmarks (B)")
         .accessibilityLabel("Bookmarks")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -898,7 +898,7 @@ struct ItemRow: View {
                             Text("Undo").underline().foregroundStyle(Theme.headline).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Put the bookmark back")
+                        .hoverHint("Put the bookmark back")
                     }
                 }
                 .font(Theme.body(sizes.source - 2, .medium))
@@ -1079,7 +1079,7 @@ struct ItemRow: View {
         }
         .buttonStyle(.plain)
         .dragsOut(item, text: item.promptText, model: model, from: "list prompt copy icon")
-        .help(copied ? "Copied" : "Copy prompt, or drag it out")
+        .hoverHint(copied ? "Copied" : "Copy prompt, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy prompt")
     }
 
@@ -1210,7 +1210,7 @@ private struct PostIcons: View {
                 .buttonStyle(.plain)
                 .opacity(showsBookmark ? 1 : 0)
                 .allowsHitTesting(showsBookmark)
-                .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+                .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
                 Button { model.copyPost(item) } label: {
                     Image(systemName: ticked ? "checkmark" : "doc.on.doc")
                         .copySwap(ticked)
@@ -1224,7 +1224,7 @@ private struct PostIcons: View {
                 .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
                 .opacity(copied || hovered ? 1 : 0)
                 .allowsHitTesting(copied || hovered)
-                .help(copied ? "Copied" : "Copy, or drag it out")
+                .hoverHint(copied ? "Copied" : "Copy, or drag it out")
             }
             .accessibilityHidden(true)
             .onAppear { isBuilt = true }
@@ -2152,7 +2152,7 @@ struct Poster: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(extra.label)
+                .hoverHint(extra.label)
             }
             if fold.shown < extras.count {
                 let rest = Array(extras.dropFirst(fold.shown))
@@ -2160,7 +2160,7 @@ struct Poster: View {
                     Text(LinkFold.more(rest.count)).fontWeight(.semibold)
                 }
                 .buttonStyle(.plain)
-                .help("The other links")
+                .hoverHint("The other links")
             }
         }
         .font(Theme.body(11.5, .medium))
@@ -2191,7 +2191,7 @@ struct Poster: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
-        .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+        .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
         .accessibilityLabel(bookmarked ? "Remove Bookmark" : "Bookmark")
     }
 
@@ -2221,7 +2221,7 @@ struct Poster: View {
         }
         .padding(.vertical, -7)
         .padding(.trailing, -7)
-        .help(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
+        .hoverHint(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy")
         .accessibilityActions {
             if isPrompt { Button("Copy prompt") { model.copyPrompt(card.item) } }
@@ -2512,7 +2512,7 @@ struct ShowFullButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .hoverHint(help)
     }
 }
 
@@ -2568,7 +2568,7 @@ struct SheetCloseButton: View {
         }
         .buttonStyle(.plain)
         .padding(.trailing, -8)
-        .help("Close (Esc)")
+        .hoverHint("Close (Esc)")
         .accessibilityLabel("Close")
     }
 }
