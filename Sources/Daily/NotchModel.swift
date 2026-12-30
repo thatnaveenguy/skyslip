@@ -1086,7 +1086,9 @@ final class NotchModel: ObservableObject {
     func searchFieldRemoved(_ field: NSTextField) {
         searchFields.remove(field)
         guard searchField === field else { return }
-        searchField = searchFields.allObjects.first { $0.window != nil }
+        // One still on its way into the window counts too: B in List makes the
+        // Bookmarks field before the one it replaces goes
+        searchField = searchFields.allObjects.first { $0.window != nil } ?? searchFields.allObjects.first
         guard isSearching, searchField != nil else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isSearching, let field = self.searchField, let window = field.window else { return }
