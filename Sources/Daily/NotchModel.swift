@@ -264,7 +264,7 @@ final class NotchModel: ObservableObject {
     @Published private(set) var draggedItem: Feed.Item? {
         didSet { updateMarks() }
     }
-    /// The search over List is open, by ⌘F or a click on its box, which shows
+    /// The search over List is open, by ⌘F, / or a click on its box, which shows
     /// there either way. Closing the day, switching to
     /// Cards or going to another day ends it. Opening a result doesn't: the next
     /// pull-down still has the results, to open more.
@@ -1078,7 +1078,7 @@ final class NotchModel: ObservableObject {
         startSearch()
     }
 
-    /// ⌘F, or a click on the search box: opens the search over List, from Cards
+    /// ⌘F, /, or a click on the search box: opens the search over List, from Cards
     /// too, with the caret in the box.
     /// Pressed again, it selects what's typed, and in Bookmarks stays there.
     func startSearch(in scope: WeekSearch.Scope = .week) {

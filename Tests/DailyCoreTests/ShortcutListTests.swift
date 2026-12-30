@@ -23,6 +23,7 @@ final class ShortcutListTests: XCTestCase {
         XCTAssertEqual(row("Keep the panel open as you open")?.spokenKeys, "hold Option")
         XCTAssertEqual(row(ShortcutList.openFromAnyApp)?.spokenKeys, "Control twice")
         XCTAssertEqual(row("Close")?.spokenKeys, "esc")
+        XCTAssertEqual(row("Search the news")?.spokenKeys, "Command F or Slash")
         XCTAssertEqual(row("Switch List and Cards")?.spokenKeys, "V")
     }
 
@@ -31,5 +32,11 @@ final class ShortcutListTests: XCTestCase {
         XCTAssertTrue(ShortcutList.isQuestionMark("؟")) // Arabic
         XCTAssertFalse(ShortcutList.isQuestionMark("/"))
         XCTAssertFalse(ShortcutList.isQuestionMark(nil))
+    }
+
+    func testSlashGoesByWhatTheKeyTypes() {
+        XCTAssertTrue(ShortcutList.isSlash("/"))
+        XCTAssertFalse(ShortcutList.isSlash("?"))
+        XCTAssertFalse(ShortcutList.isSlash(nil))
     }
 }
