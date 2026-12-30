@@ -59,7 +59,7 @@ struct SearchBar: View {
 
     private var keyHelp: String {
         guard model.isSearching else { return "⌘F searches from List or Cards" }
-        return model.isShowingBookmarks ? "Esc goes back to the day" : "Esc closes the search"
+        return model.isSearchBlank ? "Esc closes the day" : "Esc goes back to the day"
     }
 }
 

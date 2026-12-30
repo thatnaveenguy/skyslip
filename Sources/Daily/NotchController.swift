@@ -1375,7 +1375,7 @@ final class NotchController {
     /// (T, B, V and ? too), ← and →, Delete, ⌥ and ⌃ keys, and ⌘A, ⌘X, ⌘V, ⌘Z and ⌘C with
     /// text selected in it, which with no Edit menu in the menu bar would
     /// otherwise do nothing. The day's keys work on the results: Esc closes the
-    /// search (the next Esc closes the day), Return opens the result at the
+    /// search, or with nothing searched for, the day (`NotchModel.escapeSearch`), Return opens the result at the
     /// top, ↑ and ↓ step through them. Nil for keys that carry on as in List
     /// (↑, ↓, ⌘C, ⌘D, ⌘1–⌘9, ⌘+ and ⌘−). While an input method is composing
     /// (Japanese, Chinese…), every key is its own.
@@ -1397,7 +1397,7 @@ final class NotchController {
         }
         switch event.keyCode {
         case 53: // Esc
-            model.closeSearch()
+            model.escapeSearch()
             return true
         case 36, 76: // Return, Enter
             if !event.isARepeat { model.openSearchResultForKeyboard(keepingPanel: flags.isOptionAlone) }

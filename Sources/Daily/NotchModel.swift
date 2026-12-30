@@ -1012,6 +1012,17 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    /// Nothing typed and no section chosen: the search is open, over the day as
+    /// it was. Bookmarks always show something of their own.
+    var isSearchBlank: Bool { isSearching && searchResults == nil }
+
+    /// Esc while searching: back to the day, or if that's what List shows
+    /// already, the day closes. The box is there either way, so a first Esc that
+    /// only took the caret out of it looked like nothing had happened.
+    func escapeSearch() {
+        if isSearchBlank { collapse() } else { closeSearch() }
+    }
+
     /// Esc in the field, "‹ Fri" and the bookmark button again: from Bookmarks,
     /// back to the day in the view it was in; from the news search, the day.
     func closeSearch() {
