@@ -379,7 +379,10 @@ enum Snapshot {
     private static func searchTypo(in feed: Feed) -> String {
         let index = WeekSearch.Index(feed: feed)
         let handles = feed.days.lazy.flatMap(\.cards).map(\.item.handle)
-        return handles.map { $0.dropLast() + "q" }.first { index.results(for: $0)?.first?.mended != nil } ?? "Gemni"
+        return handles.first { handle in
+            guard let results = index.results(for: handle.dropLast() + "q"), !results.isEmpty else { return false }
+            return results.allSatisfy { $0.mended?.lowercased() == handle.lowercased() }
+        }.map { $0.dropLast() + "q" } ?? "Gemni"
     }
 
     /// The story (or prompt) card whose "@handle · link ↗ · link ↗" row is
