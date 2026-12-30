@@ -133,10 +133,11 @@ enum Snapshot {
         let shortcuts = [(("3a10-list-shortcuts", NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
         // The search just opened over the day ("esc" in its box, not "⌘F"), results from every day
         // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
-        // then only Prompts, and nothing found in them
+        // then only Prompts, and nothing found in them; and a word with a typo in it
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),
                         ("3h4-list-search-prompt", .notch), ("3h5-list-search-none", .notch), ("3h6-menubar-list-search", .menuBar),
-                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch)].map {
+                        ("3h7-list-search-section", .notch), ("3h8-list-search-section-none", .notch),
+                        ("3h9-list-search-typo", .notch)].map {
             (($0.0, NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, $0.1), feed, false)
         }
         let all = unsized + limits + shortcuts + searches
@@ -158,6 +159,7 @@ enum Snapshot {
             case "3h-list-search-open", "3h7-list-search-section": ""
             case "3h2-list-search", "3h3-list-search-shortcuts", "3h6-menubar-list-search": searchWord(in: feed)
             case "3h4-list-search-prompt": feed.days.lazy.flatMap(\.cards).first { $0.item.isPrompt }.map { "@\($0.item.handle)" }
+            case "3h9-list-search-typo": searchTypo(in: feed)
             case "3h5-list-search-none", "3h8-list-search-section-none": "quantum toaster"
             default: nil
             }
@@ -370,6 +372,14 @@ enum Snapshot {
             if let results = WeekSearch.results(in: feed, for: word), Set(results.map(\.date)).count > 1, results.count >= 4 { return word }
         }
         return feed.latest.topStory.map { "@\($0.item.handle)" } ?? "AI"
+    }
+
+    /// A word for the typo's shot: the top story's @handle, or another item's,
+    /// with its last letter wrong, that finds nothing but what it's a typo of.
+    private static func searchTypo(in feed: Feed) -> String {
+        let index = WeekSearch.Index(feed: feed)
+        let handles = feed.days.lazy.flatMap(\.cards).map(\.item.handle)
+        return handles.map { $0.dropLast() + "q" }.first { index.results(for: $0)?.first?.mended != nil } ?? "Gemni"
     }
 
     /// The story (or prompt) card whose "@handle · link ↗ · link ↗" row is
