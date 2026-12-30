@@ -861,7 +861,8 @@ final class FlippedView: NSView {
 /// and @handle as the bullet, then the prompt, without quotes, on a panel of
 /// the section's dark colour under a "Prompt" header with a Copy icon.
 /// In List (not the peek), a bookmark and a Copy icon follow the item's last
-/// link while the pointer is on the item: Copy takes the whole post, a prompt's included.
+/// link while the pointer is on the item, and the bookmark stays on a bookmarked
+/// one: Copy takes the whole post, a prompt's included.
 ///
 /// A row doesn't watch the model, which would lay its text out again on every
 /// change to it. What it shows comes from its parent or from the item's
@@ -880,9 +881,9 @@ struct ItemRow: View {
     var date: String? = nil
     /// What the search matched in it, tinted.
     var highlight: SearchHighlight? = nil
-    /// In a search of everything, a bookmarked result keeps its filled bookmark
-    /// without the pointer on it, to tell it from the rest.
-    var marksBookmarked = false
+    /// A bookmarked item keeps its filled bookmark without the pointer on it,
+    /// to tell it from the rest. Not in Bookmarks, where every item is one.
+    var marksBookmarked = true
 
     private var marks: ItemMarks { model.marks(for: item) }
 
@@ -1155,8 +1156,8 @@ private struct ShortcutBadge: View {
 }
 
 /// The post's bookmark and Copy icons: shown while the pointer is on the item
-/// (Copy also while it has just copied), muted like the @handle. The bookmark
-/// is filled on a bookmarked post, and stays on one in a search of everything. Copy turns into a green tick for 2 seconds.
+/// (Copy also while it has just copied), muted like the @handle. On a bookmarked
+/// post the bookmark is filled and always shows, except in Bookmarks. Copy turns into a green tick for 2 seconds.
 /// A click on either does its work rather than opening the post.
 /// A view of its own, and the only one reading the hover (`ItemMarks`), so
 /// the pointer crossing rows redraws two rows' icons and no row. They aren't built

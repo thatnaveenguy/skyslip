@@ -268,6 +268,7 @@ enum Snapshot {
         let words = old.item.title.replacingOccurrences(of: "`", with: "").split(separator: " ").prefix(2).joined(separator: " ")
         let bookmarks: [(name: String, view: ViewMode, search: String?, scope: WeekSearch.Scope, section: String?, kept: [Bookmark], removed: [Bookmark], placement: Placement, size: TextSize)] = [
             ("8a-list-bookmarked-hover", .list, nil, .week, nil, kept, [], .notch, .large),
+            ("8a2-list-bookmarked", .list, nil, .week, nil, kept, [], .notch, .large),
             ("8b-cards-bookmarked", .cards, nil, .week, nil, kept, [], .notch, .large),
             ("8c-bookmarks", .list, "", .bookmarks, nil, kept, [], .notch, .large),
             ("8c2-bookmarks-text-small", .list, "", .bookmarks, nil, kept, [], .notch, .small),
