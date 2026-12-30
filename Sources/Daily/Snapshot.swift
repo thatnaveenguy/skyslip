@@ -42,7 +42,8 @@ enum Snapshot {
 
         // `--demo`: only the frames the README's notch animation is built from
         // (demo/make.sh), at the text size people start with: the
-        // pill, the peek, List, every card of the day and the first prompt's sheet.
+        // pill, the peek, List, every card of the day and the first prompt's sheet;
+        // then that prompt's card bookmarked, and Bookmarks with it.
         if arguments.contains("--demo") {
             let frames: [(String, NotchMode, ViewMode, Int, Bool, Bool)] = [
                 ("pill", .pill, .cards, 0, true, false),
@@ -53,6 +54,12 @@ enum Snapshot {
             for (name, mode, viewMode, index, unread, sheet) in frames {
                 let model = NotchModel.preview(feed: feed, mode: mode, viewMode: viewMode, cardIndex: index, unread: unread, sheetOpen: sheet)
                 guard write(scene(model, unread: unread, listEnd: false), name: name, to: out) else { return 1 }
+            }
+            let kept = [Bookmark(today[firstPrompt], date: feed.latest.date, added: Date(timeIntervalSince1970: 0))]
+            let card = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .cards, cardIndex: firstPrompt, unread: false, bookmarks: kept)
+            let list = NotchModel.preview(feed: feed, mode: .expanded, viewMode: .list, unread: false, search: "", searchScope: .bookmarks, bookmarks: kept)
+            for (name, model) in [("card\(firstPrompt)-bookmarked", card), ("bookmarks", list)] {
+                guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
             }
             return 0
         }

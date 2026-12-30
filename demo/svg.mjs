@@ -6,11 +6,11 @@
 //
 // <crop dir> holds each state's notch panel from `Daily --snapshot --demo`,
 // cropped, at 2x: pill, peek, list, card0… and sheet (the first prompt's full
-// prompt), with card0-bookmarked and bookmarks from a plain `--snapshot`. Their
-// sizes set the notch's. The story: the pill, the peek, a click on See all,
-// List, a click on Cards, a click on the first card's bookmark, ↓ to the next
-// card, ↓ held through the day to its first prompt, a click on Show full
-// prompt, and one on the bookmark in the top row, for the Bookmarks.
+// prompt), that prompt's card bookmarked, and Bookmarks with it. Their sizes set
+// the notch's. The story: the pill, the peek, a click on See all, List, a click
+// on Cards, ↓ to the next card, ↓ held through the day to its first prompt, a
+// click on its bookmark, one on Show full prompt, and one on the bookmark in the
+// top row, for the Bookmarks.
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -20,7 +20,7 @@ const [dir, feedPath, out] = process.argv.slice(2)
 // Every size is the app's own, in points, times S: the List (680 pt wide) fits 440 px.
 const S = 440 / 680
 const MB = 32 * S // the notch's height, and the stand-in menu bar's
-const W = 632, H = 448, CX = 316, DUR = 23.6, FPS = 25
+const W = 632, H = 448, CX = 316, DUR = 23.8, FPS = 25
 
 // A crop's size in points: its PNG's width and height (from the header), at 2x.
 const points = name => {
@@ -42,17 +42,18 @@ const feed = JSON.parse(readFileSync(feedPath, "utf8"))
 const first = feed.days[0].sections.flatMap(s => s.items).findIndex(item => item.kind === "prompt")
 if (first < 3) throw new Error("the day needs a prompt, after at least 3 stories")
 const flick = Array.from({ length: first - 2 }, (_, i) => "card" + (i + 2))
-const names = ["pill", "peek", "list", "card0", "card1", ...flick, "card" + first, "sheet", "bookmarks"]
+const kept = "card" + first // the one that gets bookmarked
+const names = ["pill", "peek", "list", "card0", "card1", ...flick, kept, "sheet", "bookmarks"]
 
-// What bookmarking the first card changes on it: the ribbon that drops in from
-// its top edge, and the icon that fills. Only those pieces of
-// card0-bookmarked go in the file, over card0. Boxes in points: [x, y, width, height].
+// What bookmarking the card changes on it: the ribbon that drops in from its top
+// edge, and the icon that fills. Only those pieces of its bookmarked crop go in
+// the file, over the plain one. Boxes in points: [x, y, width, height].
 const CARD_TOP = 78 // the notch, and the row with List | Cards
 const changed = (() => {
-  const [w, h] = points("card0").map(v => v * 2)
-  if (points("card0-bookmarked").join() !== points("card0").join()) throw new Error("card0 and card0-bookmarked differ in size")
+  const [w, h] = points(kept).map(v => v * 2)
+  if (points(kept + "-bookmarked").join() !== points(kept).join()) throw new Error(`${kept} and ${kept}-bookmarked differ in size`)
   const grey = name => execFileSync("ffmpeg", ["-loglevel", "error", "-i", join(dir, name + ".png"), "-f", "rawvideo", "-pix_fmt", "gray", "-"], { maxBuffer: 1 << 26 })
-  const before = grey("card0"), after = grey("card0-bookmarked")
+  const before = grey(kept), after = grey(kept + "-bookmarked")
   const box = (top, bottom) => {
     let x0 = w, y0 = h, x1 = -1, y1 = -1
     for (let y = top * 2; y < bottom * 2; y++) for (let x = 0; x < w; x++) if (Math.abs(before[y * w + x] - after[y * w + x]) > 12) {
@@ -74,30 +75,29 @@ const easeInOut = x => { x = clamp(x); return x < 0.5 ? 8 * x ** 4 : 1 - Math.po
 const lerp = (a, b, k) => a + (b - a) * k
 const ramp = (t, start, dur) => easeOut((t - start) / dur)
 
-const shape = [[0, "notch"], [1.2, "pill"], [3.6, "peek"], [6.3, "list"], [8.8, "cards"], [18.75, "list"], [21.9, "notch"]]
+const shape = [[0, "notch"], [1.2, "pill"], [3.6, "peek"], [6.3, "list"], [8.8, "cards"], [18.95, "list"], [22.1, "notch"]]
 const GROW = 0.75
 // Which picture shows in the notch, and from when: [start, name]
-const MARK = 10.4, FLICK = 13.3, STEP = 0.13
+const FLICK = 12.3, MARK = 14.2, STEP = 0.13
 const shows = [
-  [1.45, "pill"], [3.95, "peek"], [6.55, "list"], [9.05, "card0"], [12.0, "card1"],
+  [1.45, "pill"], [3.95, "peek"], [6.55, "list"], [9.05, "card0"], [10.9, "card1"],
   ...flick.map((name, i) => [FLICK + i * STEP, name]),
-  [FLICK + flick.length * STEP, "card" + first], [15.8, "sheet"], [19.0, "bookmarks"],
+  [FLICK + flick.length * STEP, kept], [16.3, "sheet"], [19.2, "bookmarks"],
 ]
-const HIDE_ALL = 21.85
+const HIDE_ALL = 22.05
 // The pointer: [time, x, y] stops, it travels between them. It clicks See all
-// (28.6 pt above the peek's bottom), Cards, the first card's bookmark, the
-// prompt card's Show full prompt, which sits at (228, 291) while Cards keeps
+// (28.6 pt above the peek's bottom), Cards, the prompt card's bookmark, its
+// Show full prompt, which sits at (228, 291) while Cards keeps
 // its layout, the bookmark at the end of the top row, and last outside the notch.
 const SEE_ALL = Math.round((points("peek")[1] - 28.6) * S)
 const onCards = (x, y) => [CX - sizes.cards[0] / 2 + x * S, y * S]
 const ICON = onCards(changed.icon[0] + changed.icon[2] / 2, changed.icon[1] + changed.icon[3] * 0.7)
-const ASIDE = [ICON[0] + 12, ICON[1] + 16] // off the icon, to see it filled
 const BOOKMARKS = onCards(points("card0")[0] - 24 - 6, 53)
 const path = [
-  [4.6, 560, 440], [5.8, 458, SEE_ALL], [6.2, 458, SEE_ALL], [7.4, 330, 35], [9.2, 330, 35], [10.1, ...ICON],
-  [10.75, ...ICON], [11.15, ...ASIDE], [14.4, ...ASIDE], [15.2, 228, 291], [17.4, 228, 291], [18.3, ...BOOKMARKS], [20.4, ...BOOKMARKS], [21.4, 62, 402], [23, 62, 402],
+  [4.6, 560, 440], [5.8, 458, SEE_ALL], [6.2, 458, SEE_ALL], [7.4, 330, 35], [8.6, 330, 35], [12.9, 330, 35], [13.9, ...ICON],
+  [14.6, ...ICON], [15.5, 228, 291], [17.6, 228, 291], [18.5, ...BOOKMARKS], [20.6, ...BOOKMARKS], [21.6, 62, 402], [23.2, 62, 402],
 ]
-const clicks = [6.05, 8.65, MARK - 0.05, 15.55, 18.55, 21.65]
+const clicks = [6.05, 8.65, MARK - 0.05, 16.05, 18.75, 21.85]
 
 function state(t) {
   const s = {}
@@ -122,7 +122,7 @@ function state(t) {
     if (name.startsWith("card") && name !== "card0") s["y_" + name] = (1 - kin) * 10 * S
   }
   // The app's own drop takes 0.34 s
-  s.mark = t >= MARK ? s.o_card0 : 0
+  s.mark = t >= MARK ? s["o_" + kept] : 0
   s.ribbon = -(1 - easeOut((t - MARK) / 0.45)) * changed.ribbon[3] * S
   let x = path[0][1], y = path[0][2]
   for (let i = 1; i < path.length; i++) {
@@ -131,7 +131,7 @@ function state(t) {
     else if (t > t1) { x = x1; y = y1 }
   }
   s.px = x; s.py = y
-  s.po = ramp(t, path[0][0], 0.3) * (1 - ramp(t, 22.4, 0.4))
+  s.po = ramp(t, path[0][0], 0.3) * (1 - ramp(t, 22.6, 0.4))
   s.ro = 0; s.rs = 0.3
   for (const c of clicks) if (t >= c && t < c + 0.45) { const q = (t - c) / 0.45; s.ro = 0.55 * (1 - q); s.rs = 0.3 + 1.1 * easeOut(q) }
   return s
@@ -210,11 +210,11 @@ for (const n of names) {
   const yk = keys(s => s["y_" + n], 0.05)
   const moves = yk.some(([, v]) => Math.abs(v) > 0.01)
   images += `<g clip-path="url(#${id})"><image x="${fmt(x, 2)}" y="0" width="${fmt(w, 2)}" height="${fmt(h, 2)}" preserveAspectRatio="none" opacity="${o.static}" xlink:href="data:image/jpeg;base64,${data}">${o.el}${moves ? animT("translate", yk, v => "0 " + fmt(v, 2)) : ""}</image></g>`
-  if (n === "card0") {
+  if (n === kept) {
     const mark = anim("opacity", keys(s => s.mark, 0.004), 3)
     const drop = animT("translate", keys(s => s.ribbon, 0.05), v => "0 " + fmt(v, 2))
     const place = ([px, py, pw, ph]) => `x="${fmt(x + px * S, 2)}" y="${fmt(py * S, 2)}" width="${fmt(pw * S, 2)}" height="${fmt(ph * S, 2)}"`
-    const image = (box, move) => `<image ${place(box)} preserveAspectRatio="none" xlink:href="data:image/jpeg;base64,${piece("card0-bookmarked", box)}">${move}</image>`
+    const image = (box, move) => `<image ${place(box)} preserveAspectRatio="none" xlink:href="data:image/jpeg;base64,${piece(kept + "-bookmarked", box)}">${move}</image>`
     clips += `<clipPath id="ribbon"><rect ${place(changed.ribbon)}/></clipPath>`
     images += `<g opacity="${mark.static}">${mark.el}${image(changed.icon, "")}<g clip-path="url(#ribbon)">${image(changed.ribbon, drop)}</g></g>`
   }
@@ -229,7 +229,7 @@ const ro = anim("opacity", keys(s => s.ro, 0.004), 3)
 const rs = keys(s => s.rs, 0.01)
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<title>A MacBook's notch growing small wings with the day's section colours and a count, dropping down with the top story, then opening the day as a list, switching to cards, bookmarking the first, flicking through to a prompt card, opening its full prompt, and finding the bookmarked story in Bookmarks</title>
+<title>A MacBook's notch growing small wings with the day's section colours and a count, dropping down with the top story, then opening the day as a list, switching to cards, flicking through to a prompt card, bookmarking it, opening its full prompt, and finding it in Bookmarks</title>
 <defs><linearGradient id="bg" x1="0.41" y1="0" x2="0.59" y2="1"><stop offset="0" stop-color="#1c2633"/><stop offset="1" stop-color="#2a3747"/></linearGradient>
 <clipPath id="notch"><rect x="${notchX.static}" y="${-R}" width="${notchW.static}" height="${notchH.static}" rx="${notchR.static}" ry="${notchRy.static}">${notchX.el}${notchW.el}${notchH.el}${notchR.el}${notchRy.el}</rect></clipPath>${clips}</defs>
 <rect width="${W}" height="${H}" fill="url(#bg)"/>
