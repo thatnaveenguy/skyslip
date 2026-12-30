@@ -67,7 +67,9 @@ final class HoverHints {
     private var dismissed: CGRect?
     private var isOpen = false
     private var closedAt = -Double.infinity
-    private var timer: Timer?
+    /// The first hint's wait, and taking the window away once one has faded out.
+    private var waiting: Timer?
+    private var hiding: Timer?
     private var monitors: [Any] = []
     private let look = HintLook()
     private lazy var window = makeWindow()
@@ -89,11 +91,11 @@ final class HoverHints {
         }
         target = Target(text: text, frame: frame)
         watchEvents()
-        timer?.invalidate()
+        waiting?.invalidate()
         if isOpen || now - closedAt < Self.warm {
             open(animated: false)
         } else {
-            timer = .once(after: Self.wait) { [weak self] in self?.open(animated: true) }
+            waiting = .once(after: Self.wait) { [weak self] in self?.open(animated: true) }
         }
     }
 
@@ -105,15 +107,14 @@ final class HoverHints {
 
     /// The panel changed, or the pointer left the button.
     func close() {
-        timer?.invalidate()
-        timer = nil
+        waiting?.invalidate()
         target = nil
         if dismissed == nil { stopWatchingEvents() }
         guard isOpen else { return }
         isOpen = false
         closedAt = now
         withAnimation(.easeOut(duration: Self.fadeOut)) { look.isShown = false }
-        timer = .once(after: Self.fadeOut + 0.05) { [weak self] in
+        hiding = .once(after: Self.fadeOut + 0.05) { [weak self] in
             guard let self, !self.isOpen else { return }
             self.window.orderOut(nil)
         }
@@ -128,8 +129,8 @@ final class HoverHints {
 
     private func open(animated: Bool) {
         guard let target else { return }
-        timer?.invalidate()
-        timer = nil
+        waiting?.invalidate()
+        hiding?.invalidate()
         let screen = NSScreen.screens.first { $0.frame.intersects(target.frame) } ?? NSScreen.main
         guard let screen, let content = window.contentView else { return }
         look.text = target.text
