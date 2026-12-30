@@ -6,6 +6,8 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+- **Faster search.** Results keep up as you type, even when a lot matches. The arrow keys carry on past Show more. <!-- icon: magnifyingglass -->
+
 ## 1.0.12
 
 - **Open it from any app.** Tap Control (⌃) twice to open SkySlip, and twice again to close it. <!-- icon: control -->

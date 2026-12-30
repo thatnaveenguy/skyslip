@@ -250,4 +250,26 @@ final class WeekSearchTests: XCTestCase {
         feed.days = [day(["Builders", "Business"]), day(["Business", "Builders"])]
         XCTAssertEqual(WeekSearch.sections(in: feed).map(\.heading), ["Builders", "Business"])
     }
+
+    func testScopeFirstPageAndDoubling() {
+        XCTAssertEqual(WeekSearch.Scope.week.firstPage, 20)
+        XCTAssertEqual(WeekSearch.Scope.bookmarks.firstPage, 75)
+
+        var weekLimit = WeekSearch.Scope.week.firstPage
+        var weekPages: [Int] = [weekLimit]
+        for _ in 0..<4 {
+            weekLimit = WeekSearch.Scope.week.nextLimit(after: weekLimit)
+            weekPages.append(weekLimit)
+        }
+        XCTAssertEqual(weekPages, [20, 40, 80, 160, 320])
+
+        var bookmarkLimit = WeekSearch.Scope.bookmarks.firstPage
+        bookmarkLimit = WeekSearch.Scope.bookmarks.nextLimit(after: bookmarkLimit)
+        XCTAssertEqual(bookmarkLimit, 150)
+        bookmarkLimit = WeekSearch.Scope.bookmarks.nextLimit(after: bookmarkLimit)
+        XCTAssertEqual(bookmarkLimit, 300)
+
+        XCTAssertEqual(WeekSearch.Scope.week.nextLimit(after: 0), 40)
+        XCTAssertEqual(WeekSearch.Scope.bookmarks.nextLimit(after: 0), 150)
+    }
 }
