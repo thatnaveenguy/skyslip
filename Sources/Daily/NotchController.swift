@@ -19,6 +19,9 @@ class NotchPanel: NSPanel {
         hidesOnDeactivate = false
         animationBehavior = .none
         acceptsMouseMovedEvents = true
+        // The palette is sRGB. Left to the screen's own wide colour, macOS keeps
+        // each line of text at 8 bytes a pixel instead of 4.
+        colorSpace = .sRGB
     }
 
     // Becomes key when pulled down, for the arrow keys and Esc, without
