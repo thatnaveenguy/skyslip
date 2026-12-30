@@ -27,6 +27,9 @@ public enum WeekSearch {
         public let isOlder: Bool
         /// What to tint in it. Nil when nothing's typed.
         public var highlight: SearchHighlight?
+        /// What was searched for instead, when nothing matched what's typed: the
+        /// same words with a typo mended (`TypoMatch`). Nil for an exact match.
+        public var mended: String?
 
         init(date: String, card: Card) {
             self.date = date
@@ -79,7 +82,8 @@ public enum WeekSearch {
         /// text) or its @handle, ignoring case and accents. With a `section`
         /// (its heading), only that section's items. Until something is typed,
         /// all of them, newest day first and in page order within a day, or in
-        /// `.week` with no section nil, when the day shows as it is.
+        /// `.week` with no section nil, when the day shows as it is. If nothing
+        /// matches, what does with a typo mended, the likeliest spelling first.
         public func results(for query: String, section: String? = nil) -> [Result]? {
             let query = SearchQuery(query)
             let entries = section.map { section in self.entries.filter { $0.result.card.section.heading == section } } ?? self.entries
@@ -87,6 +91,23 @@ public enum WeekSearch {
                 if scope == .bookmarks { return entries.map(\.result) }
                 return section == nil ? nil : entries.map(\.result).filter { !$0.isOlder }
             }
+            let exact = Self.matches(query, in: entries)
+            guard exact.isEmpty else { return exact }
+            // Known anywhere is spelled right, even with nothing in this section
+            let known = self.entries.flatMap { [$0.head, $0.rest] }
+            let searched = section == nil ? known : entries.flatMap { [$0.head, $0.rest] }
+            var seen = Set<String>()
+            return TypoMatch.corrections(of: query, known: known, searched: searched).flatMap { mended in
+                Self.matches(SearchQuery(mended), in: entries).filter { seen.insert($0.id).inserted }.map { result in
+                    var result = result
+                    result.mended = mended
+                    return result
+                }
+            }
+        }
+
+        /// The entries that match `query` as it's spelled, in order.
+        private static func matches(_ query: SearchQuery, in entries: [Entry]) -> [Result] {
             let phrase = SearchHighlight(terms: [Array(query.words.joined(separator: [" "]))])
             let words = SearchHighlight(terms: query.needed)
             let matches = entries.enumerated().compactMap { index, entry in

@@ -140,6 +140,11 @@ final class NotchController {
     private var browserObserverTimer: Timer?
     private var keyLossObserver: NSObjectProtocol?
     private var mouseMoveMonitors: [Any] = []
+    /// Hears modifier keys pressed in other apps, for ⌃ twice. Nil when it's off.
+    private var controlMonitor: Any?
+    private var controlTwice = ControlTwice()
+    /// Runs for up to 0.6 s after ⌃ is tapped twice (`checkControlTaps`).
+    private var controlCheck: Timer?
     private var cancellables: Set<AnyCancellable> = []
     private var scrollPager = ScrollPager()
     private var shrinkTimer: Timer?
@@ -338,6 +343,10 @@ final class NotchController {
         }
         .store(in: &cancellables)
         installLocalInputMonitor()
+        model.$opensWithControl
+            .removeDuplicates()
+            .sink { [weak self] isOn in self?.listenForControl(isOn) }
+            .store(in: &cancellables)
         // ⌘-Tab to another app takes ⌘'s release with it: the badges go when
         // the panel stops taking keys.
         NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: panel)
@@ -962,10 +971,73 @@ final class NotchController {
         // only for modifier keys pressed while the pulled-down panel takes keys.
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel], handler: { [weak self] event in
             let consumed = MainActor.assumeIsolated {
-                self?.consume(event) ?? false
+                guard let self else { return false }
+                if event.type == .flagsChanged { self.modifierChanged(event) }
+                return self.consume(event)
             }
             return consumed ? nil : event
         })
+    }
+
+    /// ⌃ twice, in other apps. macOS hands over changes to the modifier keys
+    /// without a permission (never other keys), so this wakes the app briefly
+    /// for each ⌘, ⇧, ⌥ and ⌃ pressed anywhere. Switched off, nothing listens.
+    private func listenForControl(_ isOn: Bool) {
+        controlCheck?.invalidate()
+        controlTwice = ControlTwice()
+        if let controlMonitor { NSEvent.removeMonitor(controlMonitor) }
+        controlMonitor = isOn ? NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            MainActor.assumeIsolated { self?.modifierChanged(event) }
+        } : nil
+    }
+
+    private func modifierChanged(_ event: NSEvent) {
+        guard model.opensWithControl else { return }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control, .function])
+        let isControl = event.keyCode == 59 || event.keyCode == 62 // left, right
+        guard let before = controlTwice.modifierChanged(
+            isControl: isControl,
+            held: flags.isEmpty ? .none : flags == .control ? .controlOnly : .others,
+            at: event.timestamp,
+            inputs: { Self.count(of: Self.inputs) }
+        ) else { return }
+        checkControlTaps(since: before)
+    }
+
+    /// Two taps, or ⌃C twice? The count of key presses and clicks tells, but
+    /// macOS brings its counts up to date only every half second. They all move
+    /// together, and the taps themselves change the modifiers' one: once that
+    /// moves, the others are up to date too. A key pressed in the half second
+    /// before the taps can count against them, and then nothing opens.
+    private func checkControlTaps(since before: UInt32) {
+        controlCheck?.invalidate()
+        let modifiers = Self.count(of: [.flagsChanged])
+        let giveUp = ProcessInfo.processInfo.systemUptime + 0.6
+        controlCheck = .scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard Self.count(of: [.flagsChanged]) != modifiers || ProcessInfo.processInfo.systemUptime > giveUp else { return }
+                timer.invalidate()
+                self?.controlTapped(alone: Self.count(of: Self.inputs) == before)
+            }
+        }
+    }
+
+    private func controlTapped(alone: Bool) {
+        // Not on a Space the panel isn't on: opening it unseen would mark the day
+        // read. Nor in the middle of a menu, drag or fade.
+        guard alone, panel.isOnActiveSpace, !menuIsOpen, !model.isDraggingOut, !placementFading else {
+            return DebugHooks.log("control twice, ignored: \(alone ? "not now" : "with another key or a click")")
+        }
+        DebugHooks.log("control twice")
+        if model.mode == .expanded { model.collapse() } else { model.expand() }
+    }
+
+    private static let inputs: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+
+    /// How many of these events there have been, by macOS's count. It says that
+    /// something was pressed, not what, and needs no permission.
+    private static func count(of types: [CGEventType]) -> UInt32 {
+        types.reduce(0) { $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1) }
     }
 
     /// Keeps global event monitors installed only for the phases that use them:

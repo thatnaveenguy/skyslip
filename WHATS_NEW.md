@@ -8,8 +8,10 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## 1.0.12
 
+- **Open it from any app.** Tap Control (⌃) twice to open SkySlip, and twice again to close it. <!-- icon: control -->
 - **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
 - **Search from the top of List.** The search box is always there now. Click it and type to find a story. <!-- icon: magnifyingglass -->
+- **Typos are fine in search.** One wrong letter still finds it: “antropic” shows you Anthropic. <!-- icon: text.magnifyingglass -->
 
 ## 1.0.11
 
