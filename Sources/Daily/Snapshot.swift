@@ -131,7 +131,7 @@ enum Snapshot {
         }
         // ⌘ held in List: each of the first nine items' ⌘1–⌘9, over its dot
         let shortcuts = [(("3a10-list-shortcuts", NotchMode.expanded, ViewMode.list, 0, 0, false, false, false, WaitingStatus?.none, Placement.notch), feed, false)]
-        // ⌘F: the field just opened over the day, results from every day
+        // The search just opened over the day ("esc" in its box, not "⌘F"), results from every day
         // (with ⌘ held, and in Menu Bar mode), a prompt among them, and nothing found;
         // then only Prompts, and nothing found in them
         let searches = [("3h-list-search-open", Placement.notch), ("3h2-list-search", .notch), ("3h3-list-search-shortcuts", .notch),

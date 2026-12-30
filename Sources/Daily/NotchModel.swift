@@ -265,7 +265,8 @@ final class NotchModel: ObservableObject {
     @Published private(set) var draggedItem: Feed.Item? {
         didSet { updateMarks() }
     }
-    /// ⌘F: the search field over List is open. Closing the day, switching to
+    /// The search over List is open, by ⌘F or a click on its box, which shows
+    /// there either way. Closing the day, switching to
     /// Cards or going to another day ends it. Opening a result doesn't: the next
     /// pull-down still has the results, to open more.
     @Published private(set) var isSearching = false
@@ -1069,7 +1070,8 @@ final class NotchModel: ObservableObject {
         startSearch()
     }
 
-    /// ⌘F: opens the field over List, from Cards too, with the caret in it.
+    /// ⌘F, or a click on the search box: opens the search over List, from Cards
+    /// too, with the caret in the box.
     /// Pressed again, it selects what's typed, and in Bookmarks stays there.
     func startSearch(in scope: WeekSearch.Scope = .week) {
         guard feed != nil else { return }
@@ -1096,7 +1098,9 @@ final class NotchModel: ObservableObject {
     func searchFieldRemoved(_ field: NSTextField) {
         searchFields.remove(field)
         guard searchField === field else { return }
-        searchField = searchFields.allObjects.first { $0.window != nil }
+        // One still on its way into the window counts too: B in List makes the
+        // Bookmarks field before the one it replaces goes
+        searchField = searchFields.allObjects.first { $0.window != nil } ?? searchFields.allObjects.first
         guard isSearching, searchField != nil else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isSearching, let field = self.searchField, let window = field.window else { return }
@@ -1114,8 +1118,10 @@ final class NotchModel: ObservableObject {
     }
 
     /// The search field's section menu: only this section, or nil for all of
-    /// them. What's typed stays, and searches in it.
+    /// them. What's typed stays, and searches in it. Chosen before the search
+    /// is open, it opens it.
     func setSearchSection(_ heading: String?) {
+        if !isSearching, heading != nil { startSearch() }
         guard isSearching, heading != searchSection else { return }
         searchSection = heading
         searchChanged()

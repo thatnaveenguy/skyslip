@@ -6,7 +6,10 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 
 ## Next
 
+## 1.0.12
+
 - **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
+- **Search from the top of List.** The search box is always there now. Click it and type to find a story. <!-- icon: magnifyingglass -->
 
 ## 1.0.11
 
