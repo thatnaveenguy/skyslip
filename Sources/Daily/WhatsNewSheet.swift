@@ -122,7 +122,7 @@ struct WhatsNewSheet: View {
                 Text(title).underline().font(Theme.body(size)).foregroundStyle(Theme.muted)
             }
             .buttonStyle(.plain)
-            .help(url.absoluteString)
+            .hoverHint(url.absoluteString)
         }
     }
 }

@@ -12,6 +12,7 @@ How to write a note, and how a release stamps `## Next` with its version, is in 
 - **Choose when to update.** Right-click and turn off Automatic Updates to see what's new first, then install, wait or skip. <!-- icon: arrow.down.to.line -->
 - **Search from the top of List.** The search box is always there now. Click it or press /, then type to find a story. <!-- icon: magnifyingglass -->
 - **Typos are fine in search.** One wrong letter still finds it: “antropic” shows you Anthropic. <!-- icon: text.magnifyingglass -->
+- **See what you've saved.** Bookmarked posts now keep their bookmark showing in List, and have a ribbon at the top in Cards. <!-- icon: bookmark -->
 
 ## 1.0.11
 

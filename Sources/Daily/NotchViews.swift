@@ -497,7 +497,7 @@ struct DayNav: View {
             .buttonStyle(.plain)
             .font(Theme.body(12))
             .foregroundStyle(Theme.muted)
-            .help(help)
+            .hoverHint(help)
     }
 
     private func segment(_ mode: ViewMode, _ label: String) -> some View {
@@ -566,7 +566,7 @@ private struct BookmarksButton: View {
         .onHover { isHovered = $0 }
         // The icon, not the edge of its circle, in line with the text under it
         .padding(.trailing, -7)
-        .help(on ? "Back to the day (Esc)" : "Bookmarks (B)")
+        .hoverHint(on ? "Back to the day (Esc)" : "Bookmarks (B)")
         .accessibilityLabel("Bookmarks")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -861,7 +861,8 @@ final class FlippedView: NSView {
 /// and @handle as the bullet, then the prompt, without quotes, on a panel of
 /// the section's dark colour under a "Prompt" header with a Copy icon.
 /// In List (not the peek), a bookmark and a Copy icon follow the item's last
-/// link while the pointer is on the item: Copy takes the whole post, a prompt's included.
+/// link while the pointer is on the item, and the bookmark stays on a bookmarked
+/// one: Copy takes the whole post, a prompt's included.
 ///
 /// A row doesn't watch the model, which would lay its text out again on every
 /// change to it. What it shows comes from its parent or from the item's
@@ -880,9 +881,9 @@ struct ItemRow: View {
     var date: String? = nil
     /// What the search matched in it, tinted.
     var highlight: SearchHighlight? = nil
-    /// In a search of everything, a bookmarked result keeps its filled bookmark
-    /// without the pointer on it, to tell it from the rest.
-    var marksBookmarked = false
+    /// A bookmarked item keeps its filled bookmark without the pointer on it,
+    /// to tell it from the rest. Not in Bookmarks, where every item is one.
+    var marksBookmarked = true
 
     private var marks: ItemMarks { model.marks(for: item) }
 
@@ -897,7 +898,7 @@ struct ItemRow: View {
                             Text("Undo").underline().foregroundStyle(Theme.headline).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Put the bookmark back")
+                        .hoverHint("Put the bookmark back")
                     }
                 }
                 .font(Theme.body(sizes.source - 2, .medium))
@@ -1078,7 +1079,7 @@ struct ItemRow: View {
         }
         .buttonStyle(.plain)
         .dragsOut(item, text: item.promptText, model: model, from: "list prompt copy icon")
-        .help(copied ? "Copied" : "Copy prompt, or drag it out")
+        .hoverHint(copied ? "Copied" : "Copy prompt, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy prompt")
     }
 
@@ -1155,8 +1156,8 @@ private struct ShortcutBadge: View {
 }
 
 /// The post's bookmark and Copy icons: shown while the pointer is on the item
-/// (Copy also while it has just copied), muted like the @handle. The bookmark
-/// is filled on a bookmarked post, and stays on one in a search of everything. Copy turns into a green tick for 2 seconds.
+/// (Copy also while it has just copied), muted like the @handle. On a bookmarked
+/// post the bookmark is filled and always shows, except in Bookmarks. Copy turns into a green tick for 2 seconds.
 /// A click on either does its work rather than opening the post.
 /// A view of its own, and the only one reading the hover (`ItemMarks`), so
 /// the pointer crossing rows redraws two rows' icons and no row. They aren't built
@@ -1199,17 +1200,18 @@ private struct PostIcons: View {
             let ticked = copied && isBuilt
             HStack(spacing: 0) {
                 Button { model.toggleBookmark(item) } label: {
-                    Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: sizes.copyIcon, weight: .medium))
-                        .foregroundStyle(bookmarked ? Theme.headline : Theme.muted)
+                    BookmarkIcon(isOn: bookmarked, size: sizes.copyIcon, outline: Theme.muted, fill: Theme.headline)
+                        .id(item.url)
                         .frame(width: Self.gap, height: CopyIcon.target)
                         .padding(.leading, outside)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .opacity(showsBookmark ? 1 : 0)
+                // Removed from the right-click menu, with the pointer off the row: it drains before it goes
+                .animation(bookmarked ? nil : .easeOut(duration: 0.1).delay(0.15), value: bookmarked)
                 .allowsHitTesting(showsBookmark)
-                .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+                .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
                 Button { model.copyPost(item) } label: {
                     Image(systemName: ticked ? "checkmark" : "doc.on.doc")
                         .copySwap(ticked)
@@ -1223,7 +1225,7 @@ private struct PostIcons: View {
                 .dragsOut(item, text: item.copyText, model: model, from: "list copy icon")
                 .opacity(copied || hovered ? 1 : 0)
                 .allowsHitTesting(copied || hovered)
-                .help(copied ? "Copied" : "Copy, or drag it out")
+                .hoverHint(copied ? "Copied" : "Copy, or drag it out")
             }
             .accessibilityHidden(true)
             .onAppear { isBuilt = true }
@@ -1741,6 +1743,12 @@ struct Poster: View {
             .padding(.vertical, 18)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
 
+            // Left of "15 / 15"
+            CardRibbon(isOn: model.isBookmarked(card.item), colour: ink)
+                .id(card.item.url)
+                .padding(.trailing, 76)
+                .frame(width: Self.size.width, height: Self.size.height, alignment: .topTrailing)
+
             if model.isSheetOpen {
                 Group {
                     if layout == .prompt { promptSheet(ink: ink) } else { storySheet(ink: ink) }
@@ -2151,7 +2159,7 @@ struct Poster: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(extra.label)
+                .hoverHint(extra.label)
             }
             if fold.shown < extras.count {
                 let rest = Array(extras.dropFirst(fold.shown))
@@ -2159,7 +2167,7 @@ struct Poster: View {
                     Text(LinkFold.more(rest.count)).fontWeight(.semibold)
                 }
                 .buttonStyle(.plain)
-                .help("The other links")
+                .hoverHint("The other links")
             }
         }
         .font(Theme.body(11.5, .medium))
@@ -2178,19 +2186,18 @@ struct Poster: View {
         }
     }
 
-    /// Beside Copy, always shown too: filled on a bookmarked post.
+    /// Beside Copy, always shown too: filled on a bookmarked post, which also has a `CardRibbon`.
     private func bookmarkButton(ink: Color) -> some View {
         let bookmarked = model.isBookmarked(card.item)
         return Button { model.toggleBookmark(card.item) } label: {
-            Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.85))
+            BookmarkIcon(isOn: bookmarked, size: 13, outline: ink.opacity(0.85), fill: ink.opacity(0.85))
+                .id(card.item.url)
                 .frame(width: Self.bookmarkWidth, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
-        .help(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
+        .hoverHint(bookmarked ? "Remove bookmark (⌘D)" : "Bookmark (⌘D)")
         .accessibilityLabel(bookmarked ? "Remove Bookmark" : "Bookmark")
     }
 
@@ -2220,7 +2227,7 @@ struct Poster: View {
         }
         .padding(.vertical, -7)
         .padding(.trailing, -7)
-        .help(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
+        .hoverHint(copied ? "Copied" : isPrompt ? "Copy, or drag it out. Right-click for Copy prompt." : "Copy, or drag it out")
         .accessibilityLabel(copied ? "Copied" : "Copy")
         .accessibilityActions {
             if isPrompt { Button("Copy prompt") { model.copyPrompt(card.item) } }
@@ -2511,7 +2518,7 @@ struct ShowFullButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .hoverHint(help)
     }
 }
 
@@ -2567,7 +2574,7 @@ struct SheetCloseButton: View {
         }
         .buttonStyle(.plain)
         .padding(.trailing, -8)
-        .help("Close (Esc)")
+        .hoverHint("Close (Esc)")
         .accessibilityLabel("Close")
     }
 }

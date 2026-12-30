@@ -83,7 +83,7 @@ private struct SheetSwitch: View {
                 .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(.plain)
-        .help(isOn ? "Turn off" : "Turn on")
+        .hoverHint(isOn ? "Turn off" : "Turn on")
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)

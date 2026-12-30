@@ -716,6 +716,7 @@ final class NotchController {
         DebugHooks.log("apply \(mode) placement=\(model.placement.rawValue) visible=\(panel.occlusionState.contains(.visible))")
         // Asked before anything below changes the panel.
         let wasSteadilyShown = isSteadilyShown
+        HoverHints.shared.close()
         if !isShown && mode != .hidden { appearedAt = ProcessInfo.processInfo.systemUptime }
         panel.takesKeys = mode == .expanded
         cancelShrink()
