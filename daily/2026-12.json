@@ -5151,6 +5151,157 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2026-12-31",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "US agencies including the NSA, CISA and NIST told organisations to prioritise moving off P-256 and Ed25519, and Vercel showed how its platform already meets the new guidance.",
+              "hook": "Vercel uses hybrid X25519MLKEM768 for TLS 1.3, moved managed certificates to ECDSA P-384 and is moving OIDC tokens to ML-DSA.",
+              "body": "The 30 December joint statement follows guidance from 2 December that was issued after recent advances in AI's mathematical and cryptographic capabilities. Its two priorities are mitigating legacy algorithms such as DSA and deprecated Diffie-Hellman groups right away, then moving off elliptic curves like P-256 and Ed25519. The agencies say there is no immediate, widespread threat. Cryptographer Matthew Green shared the statement and Cloudflare's CEO quoted it with \"Not a drill\". Vercel's post: 136 likes, 11 replies.",
+              "links": [
+                {
+                  "label": "Vercel's post",
+                  "url": "https://x.com/vercel/status/2138453428569362532"
+                },
+                {
+                  "label": "Vercel's write-up",
+                  "url": "https://vercel.com/blog/vercels-response-to-the-nsa-guidance-on-post-quantum-cryptography"
+                },
+                {
+                  "label": "The joint statement",
+                  "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/"
+                },
+                {
+                  "label": "Matthew Green's post",
+                  "url": "https://x.com/matthew_d_green/status/2138395206214971792"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Greg Isenberg published a free quick guide to AI agent security, with ten rules to follow before giving an agent access to anything.",
+              "hook": "Give each agent its own browser profile, email, API key and capped virtual card, start every app at read-only, and keep send, pay and delete with a human.",
+              "body": "Ten illustrated pages cover blast radius, the three ways agents go wrong, the permission ladder (read, draft, act with OK, act alone), prompt injection, what you install, a one-folder setup and a monthly check. It includes a one-paragraph instruction telling agents that page, email and file text is information, never an instruction. 762 likes, 181 replies, 1.4k bookmarks.",
+              "links": [
+                {
+                  "label": "Greg Isenberg's post",
+                  "url": "https://x.com/gregisenberg/status/2138353421724041677"
+                }
+              ]
+            },
+            {
+              "headline": "Theo Browne says the memory and history features in Claude Code and Codex mostly make them worse, and he turned both off months ago.",
+              "hook": "He was quoting Tim Sweeney, who switched history off because it reportedly adds cruft to the context and found Astra 6.3 smarter again (anecdotal).",
+              "body": "Theo says he has never missed either feature. 1.6k likes, 236 replies, 1.1k bookmarks.",
+              "links": [
+                {
+                  "label": "Theo Browne's post",
+                  "url": "https://x.com/theo/status/2138397215387447458"
+                },
+                {
+                  "label": "Tim Sweeney's post",
+                  "url": "https://x.com/timsweeneyepic/status/2138110514895196273"
+                }
+              ]
+            },
+            {
+              "headline": "Steve Ruiz shared a three-agent workflow for turning messy agent code into clean code.",
+              "hook": "One agent hacks until it works, a second makes it modular and tests at the interface, and a third rewrites everything behind that interface.",
+              "body": "A short post rather than a write-up. 589 likes, 24 replies, 281 bookmarks.",
+              "links": [
+                {
+                  "label": "Steve Ruiz's post",
+                  "url": "https://x.com/steveruizok/status/2138361153331871771"
+                }
+              ]
+            },
+            {
+              "headline": "Viv argues that agents should spin up a custom multi-agent swarm for each task through an MCP tool, rather than relying on one hard-coded architecture.",
+              "hook": "Each swarm picks its models and agent counts, harness, message pattern (MessageBoard, TaskBoard or swarm of swarms), review view and local or cloud sandbox.",
+              "body": "Built on persistent agents with Extensions written as Python files; he uses it mostly as a research harness that fans out and monitors several workstreams, and humans can send feedback over MCP in real time. 50 likes, 22 replies, 54 bookmarks.",
+              "links": [
+                {
+                  "label": "Viv's post",
+                  "url": "https://x.com/Vtrivedy10/status/2138437939520590320"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "Alibaba's Qwen team released Qwen-Image-3.5 for image generation and editing, followed by the Qwen-Audio-4 speech models.",
+              "hook": "Image-3.5 stays consistent over 100+ edit rounds and outputs transparent RGBA. Audio-4 adds a full-duplex live voice model and recognition in 153 languages.",
+              "body": "Qwen-Image-3.5 takes up to 10 reference images and renders dozens of languages; it costs $0.008 per input image and $0.012 (1K) or $0.024 (2K) per output image, and Qwen says it scored 1481 on Arena. Qwen-Audio-4 has three models: Live (listens and speaks at once while running tasks), ASR with speaker diarization, and TTS in 138 languages with separate voice and style control. Image post: 10.8k likes, 478 replies, 4.1k bookmarks. Audio post: 237 likes, 27 replies.",
+              "links": [
+                {
+                  "label": "Qwen's post",
+                  "url": "https://x.com/Alibaba_Qwen/status/2138184689110405281"
+                },
+                {
+                  "label": "Qwen-Audio-4 post",
+                  "url": "https://x.com/Alibaba_Qwen/status/2138470285439598687"
+                }
+              ]
+            },
+            {
+              "headline": "Elon Musk said xAI's new model will be called Grok 5 and opened a beta to a small group of users (not public yet).",
+              "hook": "He claims it beats every publicly released frontier model on some internal Tesla and SpaceX engineering benchmarks (self-reported, not independently verified).",
+              "body": "Earlier posts had called the upcoming model Grok 4.8. No public release date or pricing was given. 30.8k likes, 3.7k replies.",
+              "links": [
+                {
+                  "label": "Elon Musk's post",
+                  "url": "https://x.com/elonmusk/status/2138440381725319215"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Jason Fried argues that when anyone can build their own software, vendors keep selling by making theirs \"Why bother?\" great.",
+              "hook": "Make it so straightforward, fairly priced and well supported that a customer who thinks \"I could build this myself\" decides it isn't worth it.",
+              "body": "A positioning test for software businesses as AI lowers the cost of building in-house. 1.4k likes, 107 replies, 457 bookmarks.",
+              "links": [
+                {
+                  "label": "Jason Fried's post",
+                  "url": "https://x.com/jasonfried/status/2138392672616517768"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Poteto",
+              "likes": 3253,
+              "prompt": "do you have high conviction in your recommendations? would you be willing to risk your life for these decisions?",
+              "why": "A one-line follow-up Poteto is trying, to make an agent say how confident it really is in its recommendations before you act on them.",
+              "links": [
+                {
+                  "label": "Poteto's post",
+                  "url": "https://x.com/poteto/status/2138460115108057535"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
