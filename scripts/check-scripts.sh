@@ -42,5 +42,13 @@ fi
 "$NOTES/scripts/whats-new.sh" stamp 0.2.0
 "$NOTES/scripts/whats-new.sh" check
 test "$("$NOTES/scripts/whats-new.sh" notes 0.2.0)" = '- **A.** b.'
-test "$("$NOTES/scripts/whats-new.sh" lines 0.2.0)" = '- **A.** b. <!-- icon: star -->'
 test "$("$NOTES/scripts/whats-new.sh" notes 0.1.0)" = '- **C.** d.'
+# Skipped versions come too, newest first, up to the version asked for.
+test "$("$NOTES/scripts/whats-new.sh" recent-notes 0.2.0)" = "$(printf '## 0.2.0\n\n- **A.** b.\n\n## 0.1.0\n\n- **C.** d.')"
+test "$("$NOTES/scripts/whats-new.sh" recent-lines 0.2.0 | sed -n 3p)" = '- **A.** b. <!-- icon: star -->'
+test "$("$NOTES/scripts/whats-new.sh" recent-notes 0.1.9)" = "$(printf '## 0.1.0\n\n- **C.** d.')"
+# Five at most, 0.1.10 above 0.1.9, and none for a version with no lines or for ## Next.
+printf '## Next\n\n- **N.** n.\n\n## 0.1.11\n' > "$NOTES/WHATS_NEW.md"
+for patch in 10 9 8 7 6 5; do printf '\n## 0.1.%s\n\n- **P.** p.\n' "$patch" >> "$NOTES/WHATS_NEW.md"; done
+test "$("$NOTES/scripts/whats-new.sh" recent-notes 0.1.11 | grep '^## ' | tr '\n' ' ')" = '## 0.1.10 ## 0.1.9 ## 0.1.8 ## 0.1.7 ## 0.1.6 '
+test "$("$NOTES/scripts/whats-new.sh" recent-notes 0.1.9 | head -n 1)" = '## 0.1.9'

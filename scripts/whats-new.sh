@@ -3,8 +3,11 @@
 # ("What's New in …") and the top of each GitHub release.
 #
 #   scripts/whats-new.sh notes <version>   that version's lines as plain Markdown bullets,
-#                                          without the icon comments (for GitHub and Sparkle's own window)
-#   scripts/whats-new.sh lines <version>   the same lines with the comments, for the app's update sheet
+#                                          without the icon comments (for GitHub)
+#   scripts/whats-new.sh recent-notes <version>   that version's section and the ones before it, newest
+#                                          first with their "## X.Y.Z" headings, 5 in all, for people
+#                                          who skipped versions (Sparkle's own window)
+#   scripts/whats-new.sh recent-lines <version>   the same with the comments, for the app's update sheet
 #   scripts/whats-new.sh stamp [version]   renames "## Next" to "## <version>" and starts an empty
 #                                          "## Next" above it. The version defaults to the next
 #                                          release's (scripts/next-version.sh). Run it on dev
@@ -23,6 +26,27 @@ section() {
     ' "$FILE"
 }
 
+# The newest 5 sections with lines, from version $1 down, with their headings.
+recent() {
+    awk -v version="$1" -v limit=5 '
+        # Whether version a is newer than b, part by part: 1.0.10 is newer than 1.0.9.
+        function newer(a, b,    x, y, i) {
+            split(a, x, "."); split(b, y, ".")
+            for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 > y[i] + 0
+            return 0
+        }
+        /^## / { heading = $0; inside = $2 ~ /^[0-9]/ && !newer($2, version); next }
+        inside && /^- / {
+            if (heading != "") {
+                if (++count > limit) exit
+                print (count > 1 ? "\n" : "") heading "\n"
+                heading = ""
+            }
+            print
+        }
+    ' "$FILE"
+}
+
 strip_comments() {
     sed -e 's/[[:space:]]*<!--.*-->[[:space:]]*$//'
 }
@@ -31,8 +55,11 @@ case "${1:-}" in
     notes)
         section "${2:?usage: whats-new.sh notes <version>}" | strip_comments
         ;;
-    lines)
-        section "${2:?usage: whats-new.sh lines <version>}"
+    recent-notes)
+        recent "${2:?usage: whats-new.sh recent-notes <version>}" | strip_comments
+        ;;
+    recent-lines)
+        recent "${2:?usage: whats-new.sh recent-lines <version>}"
         ;;
     stamp)
         version="${2:-$(scripts/next-version.sh)}"
@@ -58,7 +85,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        echo "usage: whats-new.sh notes <version> | lines <version> | stamp [version] | check" >&2
+        echo "usage: whats-new.sh notes <version> | recent-notes <version> | recent-lines <version> | stamp [version] | check" >&2
         exit 2
         ;;
 esac

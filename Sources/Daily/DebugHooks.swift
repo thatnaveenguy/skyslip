@@ -182,7 +182,7 @@ final class DebugHooks {
         case "update": Self.log("update sheet \(model.showUpdateSheet() ? "shown" : "has nothing to show")")
         case let update where update.hasPrefix("update:"):
             let version = String(update.dropFirst(7))
-            let notes = WhatsNewNotes.shipped?.releases.first?.items ?? []
+            let notes = WhatsNewNotes.shipped?.releases.first.map { WhatsNew.Sheet(since: nil, releases: [$0], more: 0) }
             model.updates?.pretend(version == "none" ? nil : UpdateOffer(version: version, notes: notes))
         case "check-updates": checkForUpdatesAndCapture()
         case "windows": captureOtherWindows()

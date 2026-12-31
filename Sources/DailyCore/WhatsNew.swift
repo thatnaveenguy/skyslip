@@ -121,14 +121,22 @@ public struct WhatsNew: Equatable, Sendable {
 
     // MARK: What a Mac sees
 
-    /// What the sheet shows: one version ("What's new in 0.2.17"), or every
-    /// version since the one last read ("What's new since 0.2.14").
+    /// What a sheet shows: one version ("What's new in 0.2.17"), or every
+    /// version since the one last read ("What's new since 0.2.14") or, in an
+    /// update's, since the one installed.
     public struct Sheet: Equatable, Sendable {
-        /// Set when it lists more than one version: the version they're new since.
+        /// Set when each version needs its label, as when there's more than one:
+        /// the version they're new since.
         public var since: String?
         public var releases: [Release]
         /// Items left out past `cap`, for "+ N more".
         public var more: Int
+
+        public init(since: String?, releases: [Release], more: Int) {
+            self.since = since
+            self.releases = releases
+            self.more = more
+        }
 
         /// "What’s new in 0.2.17" or "What’s new since 0.2.14".
         public var heading: String {
@@ -167,6 +175,28 @@ public struct WhatsNew: Equatable, Sendable {
         guard unread.count > 1, let lastSeen else {
             return Sheet(since: nil, releases: [unread.first ?? latest], more: 0)
         }
+        return Self.capped(unread, since: lastSeen, cap: cap)
+    }
+
+    /// What an update from `installed` to `version` brings: the notes of every
+    /// version after the first, up to the second. Nil when none of them has any.
+    /// When `installed` isn't a version (a build of `dev`), `version`'s alone.
+    public func update(from installed: String, to version: String, cap: Int = Self.cap) -> Sheet? {
+        guard let target = Version(version) else { return nil }
+        let current = Version(installed)
+        let new = releases.filter { release in
+            guard let version = Version(release.version) else { return false }
+            guard let current else { return version == target }
+            return version > current && version <= target
+        }
+        guard let first = new.first else { return nil }
+        if new.count == 1, Version(first.version) == target {
+            return Sheet(since: nil, releases: new, more: 0)
+        }
+        return Self.capped(new, since: installed, cap: cap)
+    }
+
+    private static func capped(_ unread: [Release], since: String, cap: Int) -> Sheet {
         var left = cap
         var kept: [Release] = []
         for release in unread where left > 0 {
@@ -175,7 +205,7 @@ public struct WhatsNew: Equatable, Sendable {
             kept.append(Release(version: release.version, items: items))
         }
         let total = unread.reduce(0) { $0 + $1.items.count }
-        return Sheet(since: lastSeen, releases: kept, more: total - (cap - left))
+        return Sheet(since: since, releases: kept, more: total - (cap - left))
     }
 }
 

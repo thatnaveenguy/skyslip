@@ -220,9 +220,12 @@ enum Snapshot {
         guard write(scene(controlOff, unread: false, listEnd: false), name: "9e-shortcuts-control-off", to: out) else { return 1 }
 
         // An update: its button in both views and on an older day, then its
-        // sheet, in Menu Bar mode too, without notes, and installing.
-        let notes = WhatsNewNotes.shipped?.releases.first { $0.version == "1.0.11" }?.items ?? []
-        let ready = UpdateOffer(version: "1.0.12", notes: notes)
+        // sheet, in Menu Bar mode too, without notes, installing, and with
+        // skipped versions' notes.
+        let ready = UpdateOffer(version: "1.0.11", notes: WhatsNewNotes.shipped?.update(from: "1.0.9", to: "1.0.11"))
+        // 1.0.12 skipped on the way from 1.0.11, and more versions than fit.
+        let skipped = UpdateOffer(version: "1.0.13", notes: WhatsNewNotes.shipped?.update(from: "1.0.11", to: "1.0.13"))
+        let many = UpdateOffer(version: "1.0.13", notes: WhatsNewNotes.shipped?.update(from: "1.0.3", to: "1.0.13"))
         // name, view, day, offer, sheet, installing, placement
         let updates: [(String, ViewMode, Int, UpdateOffer, Bool, Updates.InstallStep?, Placement)] = [
             ("10a-update-button-cards", .cards, 0, ready, false, nil, .notch),
@@ -232,12 +235,15 @@ enum Snapshot {
             ("10d-update-cards", .cards, 0, ready, true, nil, .notch),
             ("10e-update-list", .list, 0, ready, true, nil, .notch),
             ("10f-update-menubar", .cards, 0, ready, true, nil, .menuBar),
-            ("10g-update-no-notes", .list, 0, UpdateOffer(version: "1.0.12", notes: []), true, nil, .notch),
+            ("10g-update-no-notes", .list, 0, UpdateOffer(version: "1.0.12", notes: nil), true, nil, .notch),
             ("10h-update-installing", .cards, 0, ready, true, .downloading(percent: 45), .notch),
+            ("10i-update-skipped-cards", .cards, 0, skipped, true, nil, .notch),
+            ("10j-update-skipped-list", .list, 0, skipped, true, nil, .notch),
+            ("10k-update-skipped-many-list-end", .list, 0, many, true, nil, .notch),
         ]
         for (name, viewMode, day, offer, sheet, step, placement) in updates {
             let model = NotchModel.preview(feed: feed, mode: .expanded, viewMode: viewMode, dayIndex: day, unread: false, placement: placement, update: offer, updateSheet: sheet, installStep: step)
-            guard write(scene(model, unread: false, listEnd: false), name: name, to: out) else { return 1 }
+            guard write(scene(model, unread: false, listEnd: name.hasSuffix("-end")), name: name, to: out) else { return 1 }
         }
 
         // Dragging a story out: the one left behind in the notch, faded, and the

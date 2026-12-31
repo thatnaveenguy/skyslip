@@ -366,7 +366,7 @@ extension Updates: SPUUpdaterDelegate {
 private extension UpdateOffer {
     /// `whatsNew` is `description` with each line's icon (scripts/appcast.sh).
     init(_ item: SUAppcastItem) {
-        self.init(version: item.displayVersionString, markdown: item.propertiesDictionary["whatsNew"] as? String ?? item.itemDescription)
+        self.init(version: item.displayVersionString, markdown: item.propertiesDictionary["whatsNew"] as? String ?? item.itemDescription, installed: Product.version)
     }
 }
 

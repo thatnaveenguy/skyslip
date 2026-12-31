@@ -35,7 +35,8 @@ struct UpdateButton: View {
     }
 }
 
-/// The version on offer, over the day: what's new in it, and what to do about it.
+/// The version on offer, over the day: what's new in it and in any version
+/// skipped before it, and what to do about it.
 struct UpdateLayer: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var updates: Updates
@@ -56,13 +57,12 @@ struct UpdateLayer: View {
     }
 
     private func notes(_ offer: UpdateOffer) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(offer.notes.enumerated()), id: \.offset) { _, item in
-                WhatsNewRow(item: item)
-            }
-            if offer.notes.isEmpty, let url = WhatsNewNotes.allReleasesURL {
+        VStack(alignment: .leading, spacing: 18) {
+            if let sheet = offer.notes { WhatsNewReleases(sheet: sheet) }
+            // The feed carries only the last few versions, so no count here.
+            if offer.notes.map({ $0.more > 0 }) ?? true, let url = WhatsNewNotes.allReleasesURL {
                 Button { model.open(url) } label: {
-                    Text("See what changed ↗").underline().font(Theme.body(13)).foregroundStyle(Theme.gist)
+                    Text(offer.notes == nil ? "See what changed ↗" : "All release notes ↗").underline().font(Theme.body(13)).foregroundStyle(Theme.gist)
                 }
                 .buttonStyle(.plain)
                 .hoverHint(url.absoluteString)
