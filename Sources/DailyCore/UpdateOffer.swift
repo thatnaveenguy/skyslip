@@ -4,20 +4,22 @@ import Foundation
 /// sheet show it.
 public struct UpdateOffer: Equatable, Sendable {
     public var version: String
-    /// What's new in it. Empty when it shipped without notes.
-    public var notes: [WhatsNew.Item]
+    /// What's new in it, and in the versions skipped on the way to it. Nil when
+    /// they all shipped without notes.
+    public var notes: WhatsNew.Sheet?
 
-    public init(version: String, notes: [WhatsNew.Item]) {
+    public init(version: String, notes: WhatsNew.Sheet?) {
         self.version = version
         self.notes = notes
     }
 
-    /// `markdown` is the version's lines from `WHATS_NEW.md`, as its appcast has
-    /// them. Lines that don't fit that shape leave the offer without notes
-    /// rather than without an update.
-    public init(version: String, markdown: String?) {
-        let release = markdown.flatMap { try? WhatsNew.parse("## \(WhatsNew.nextHeading)\n\($0)") }?.releases.first
-        self.init(version: version, notes: release?.items ?? [])
+    /// `markdown` is the newest sections of `WHATS_NEW.md`, as the appcast has
+    /// them for everyone; the offer keeps those newer than `installed`. Notes
+    /// that don't fit that shape leave the offer without any rather than without
+    /// an update.
+    public init(version: String, markdown: String?, installed: String) {
+        let notes = markdown.flatMap { try? WhatsNew.parse($0) }
+        self.init(version: version, notes: notes?.update(from: installed, to: version))
     }
 }
 

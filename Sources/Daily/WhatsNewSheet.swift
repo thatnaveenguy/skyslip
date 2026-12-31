@@ -72,25 +72,7 @@ struct WhatsNewSheet: View {
 
     private var notes: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ForEach(sheet.releases, id: \.version) { release in
-                VStack(alignment: .leading, spacing: 16) {
-                    if sheet.since != nil {
-                        HStack(spacing: 8) {
-                            Text(release.version)
-                                .font(Theme.heading(10, .semibold))
-                                .kerning(0.8)
-                                .foregroundStyle(Theme.muted)
-                            Rectangle().fill(Theme.border).frame(height: 1)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Version \(release.version)")
-                        .accessibilityAddTraits(.isHeader)
-                    }
-                    ForEach(Array(release.items.enumerated()), id: \.offset) { _, item in
-                        WhatsNewRow(item: item)
-                    }
-                }
-            }
+            WhatsNewReleases(sheet: sheet)
             if sheet.more > 0, let since = sheet.since {
                 link("+ \(sheet.more) more since \(since) ↗", size: 13)
                     .padding(.leading, 38)
@@ -123,6 +105,34 @@ struct WhatsNewSheet: View {
             }
             .buttonStyle(.plain)
             .hoverHint(url.absoluteString)
+        }
+    }
+}
+
+/// A sheet's versions, newest first, each labelled when there are several. In
+/// What's new and an update's sheet.
+struct WhatsNewReleases: View {
+    let sheet: WhatsNew.Sheet
+
+    var body: some View {
+        ForEach(sheet.releases, id: \.version) { release in
+            VStack(alignment: .leading, spacing: 16) {
+                if sheet.since != nil {
+                    HStack(spacing: 8) {
+                        Text(release.version)
+                            .font(Theme.heading(10, .semibold))
+                            .kerning(0.8)
+                            .foregroundStyle(Theme.muted)
+                        Rectangle().fill(Theme.border).frame(height: 1)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Version \(release.version)")
+                    .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(Array(release.items.enumerated()), id: \.offset) { _, item in
+                    WhatsNewRow(item: item)
+                }
+            }
         }
     }
 }
