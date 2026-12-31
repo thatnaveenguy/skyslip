@@ -132,6 +132,12 @@ public struct WhatsNew: Equatable, Sendable {
         /// Items left out past `cap`, for "+ N more".
         public var more: Int
 
+        public init(since: String?, releases: [Release], more: Int) {
+            self.since = since
+            self.releases = releases
+            self.more = more
+        }
+
         /// "What’s new in 0.2.17" or "What’s new since 0.2.14".
         public var heading: String {
             if let since { return "What’s new since \(since)" }
