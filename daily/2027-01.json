@@ -1,0 +1,156 @@
+{
+  "days": [
+    {
+      "date": "2027-01-01",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Addy Osmani says a coding agent's verification loop should get stronger every time a bug slips past it.",
+              "hook": "When review finds a bug, ask why the agent's own tests missed it, then turn the answer into a property test, lint rule or verify-skill step.",
+              "body": "He was building on Ben Holmes's guide to keeping agent test suites lean, fast and robust (QA agents, property tests, formal verification). He also says humans should keep reviewing the verification layers, because they are not perfect either. 2.1k likes, 296 replies, 4.1k bookmarks; Ben Holmes's post has 6.6k bookmarks.",
+              "links": [
+                {
+                  "label": "Addy Osmani's post",
+                  "url": "https://x.com/addyosmani/status/2138534760326774900"
+                },
+                {
+                  "label": "Ben Holmes's guide",
+                  "url": "https://x.com/BHolmesDev/status/2138010573598032078"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "OpenAI confirmed that a Codex app bug sent local Git diffs to its servers even when analytics was turned off.",
+              "hook": "OpenAI says the diffs went unused. It disabled the feature, now discards those events server-side, and is refactoring so no feature can bypass the setting.",
+              "body": "Tibo Sottiaux said the code that sends Git diffs after a turn took a different path from the rest of analytics and missed its checks; training opt-outs are enforced on the server and were respected. OpenAI promises an audit and a published list of the analytics it collects. The same day Anthropic's head of engineering, Rahul Patil, apologised for two privacy incidents disclosed in the past week and promised privacy principles, vendor and data-collection audits. 11k likes, 1.5k replies, 2.3k bookmarks.",
+              "links": [
+                {
+                  "label": "Tibo Sottiaux's post",
+                  "url": "https://x.com/thsottiaux/status/2138705110570336332"
+                },
+                {
+                  "label": "GitHub issue",
+                  "url": "https://github.com/openai/codex/issues/71902"
+                },
+                {
+                  "label": "Anthropic's statement",
+                  "url": "https://x.com/AnthropicAI/status/2138823724597948788"
+                }
+              ]
+            },
+            {
+              "headline": "AVB open-sourced neural-swarms, a harness for running mixed teams of Claude Code, Codex, Antigravity, OpenCode and other agents.",
+              "hook": "One YAML file sets who is on the team and who may message whom; each agent gets a sandbox, its own git worktree and a token cap, and idle agents cost nothing.",
+              "body": "MIT licensed. It works with existing Claude, ChatGPT and Google subscriptions or with API keys through OpenCode, Pi or any ACP agent, and swarms can be watched, steered and resumed. Smaller account; not tested. 371 likes, 81 replies, 470 bookmarks.",
+              "links": [
+                {
+                  "label": "AVB's post",
+                  "url": "https://x.com/neural_avb/status/2138592997424116115"
+                },
+                {
+                  "label": "Project page",
+                  "url": "https://avbiswas.github.io/neural-swarms/"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Model launches",
+          "items": [
+            {
+              "headline": "SpaceX Super Intelligence released Grok 5 in beta, with access limited to beta accounts for now.",
+              "hook": "It says Grok 5 scores 60 on the Artificial Analysis Intelligence Index (self-reported). Grok Build lists $1/$3 per million tokens, with 50% off during beta.",
+              "body": "Grok Build's docs list a 256k context (576k max), four effort levels and a 50% beta discount. Early testers including Guillermo Rauch, Poteto and Theo praised it for frontend, 3D and WebGL work; Rauch showed a GPU-rendered Vercel AI Gateway visualisation with no libraries. Follows the earlier announcement of a small beta. Grok post 6.3k likes; SpaceX Super Intelligence post 33.7k likes, 4.5k bookmarks.",
+              "links": [
+                {
+                  "label": "Grok's post",
+                  "url": "https://x.com/grok/status/2138742482674540769"
+                },
+                {
+                  "label": "SpaceX Super Intelligence's post",
+                  "url": "https://x.com/SpaceXSI/status/2138737888007487986"
+                },
+                {
+                  "label": "Grok Build docs",
+                  "url": "https://docs.grok.com/build/agents-window/models/grok-5-beta"
+                },
+                {
+                  "label": "Guillermo Rauch's demo",
+                  "url": "https://x.com/rauchg/status/2138758428969615707"
+                }
+              ]
+            },
+            {
+              "headline": "River AI released River-1-Base, a 2.66-trillion-parameter open-weight model pretrained from scratch by a team of four in 60 days.",
+              "hook": "It has 52.8B active parameters and a 1M-token context, and River AI says it beats every other open model it tested (self-reported).",
+              "body": "Trained on 2,304 NVIDIA GB300s at 57% MFU with 96:1 sparsity on routed experts. It is a base model with permissive weights; River AI says more results are coming. 11k likes, 482 replies, 5.4k bookmarks.",
+              "links": [
+                {
+                  "label": "River AI's post",
+                  "url": "https://x.com/river_ai_inc/status/2138699333369495631"
+                },
+                {
+                  "label": "NVIDIA's post",
+                  "url": "https://x.com/NVIDIAAI/status/2138703305237041183"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Product launches",
+          "items": [
+            {
+              "headline": "Grok Bot can now use apps on a Mac, clicking and typing on the user's behalf, in version 1.17.0.",
+              "hook": "It asks permission before using each app, only for that turn, and shows a live bar with a one-tap Stop button to take back control.",
+              "body": "Rolling out now, per posts from Alex and blankspeaker (smaller accounts). Alex's post: 2.4k likes, 114 replies, 604 bookmarks.",
+              "links": [
+                {
+                  "label": "Alex's post",
+                  "url": "https://x.com/alexmichael/status/2138627870297669701"
+                },
+                {
+                  "label": "Release details",
+                  "url": "https://x.com/blankspeaker/status/2138622164773536064"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "Mark Ajzenstadt predicts enterprise agents will stop clicking through legacy screens in 2027 and move into governed cloud runtimes.",
+              "hook": "His build advice: durable execution and idempotency keys for long jobs, spending limits in code rather than prompts, and a model in under 20% of workflow steps.",
+              "body": "His 12 predictions also say B2B sites need agent-ready pricing and ordering, all-you-can-eat AI subscriptions will break, and consulting firms that grow by adding people will shrink. Harrison Chase agreed on governed runtimes, pointing to LangSmith Managed Agents. 265 likes, 93 replies, 486 bookmarks.",
+              "links": [
+                {
+                  "label": "Mark Ajzenstadt's post",
+                  "url": "https://x.com/mardehaym/status/2138667796854894751"
+                },
+                {
+                  "label": "Harrison Chase's reply",
+                  "url": "https://x.com/hwchase17/status/2138711492568764815"
+                },
+                {
+                  "label": "LangSmith Managed Agents",
+                  "url": "https://www.langchain.com/langsmith/managed-agents"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
