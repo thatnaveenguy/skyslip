@@ -151,6 +151,162 @@
           ]
         }
       ]
+    },
+    {
+      "date": "2027-01-02",
+      "source": "Curated from X",
+      "sections": [
+        {
+          "heading": "Top story",
+          "items": [
+            {
+              "headline": "Simon Willison published his annual review of LLMs, calling 2026 \"the year of tools in a loop\".",
+              "hook": "He sorts models into agent-class, goal-class and new \"imagination-class\" tiers, and says open-weight models now trail the frontier by only 3–6 months.",
+              "body": "Sections cover how software engineering changed, labs finding their business model in code, individual subscriptions being a bargain (he estimates at least $25,000 of API-equivalent usage on two machines in 2026), agent swarms, rogue agents, the vulnerability surge, cryptography worries and AI-driven game development. 232 likes, 79 replies, 185 bookmarks.",
+              "links": [
+                {
+                  "label": "Simon Willison's post",
+                  "url": "https://x.com/simonw/status/2139168975951196548"
+                },
+                {
+                  "label": "The write-up",
+                  "url": "https://simonwillison.net/2027/Jan/1/2026-in-llms/"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Builders",
+          "items": [
+            {
+              "headline": "Brendan Gregg's SREcon talk sets out which parts of performance engineering AI now automates and which still need human judgement.",
+              "hook": "Measurement, interpretation and fixes are now mostly automated via prompts, skills and MCP-connected agents; humans still review, judge safety and grade agents.",
+              "body": "Shared by Cindy Sridharan. Slides include a four-level prompt-size ladder (sentence to multi-page skill), a closing-the-loop design of bots running perf skills against monitoring with human review, and the summary: tools become prompts, methodologies become skills. 238 likes, 12 replies, 278 bookmarks.",
+              "links": [
+                {
+                  "label": "Cindy Sridharan's post",
+                  "url": "https://x.com/copyconstruct/status/2138867316217766195"
+                },
+                {
+                  "label": "Talk slides",
+                  "url": "https://www.usenix.org/system/files/srecon26emea_slides_plenary-gregg.pdf"
+                }
+              ]
+            },
+            {
+              "headline": "Mitchell Hashimoto added a CI scale-test gate to Rex after about 50 resource-usage fixes made servers far lighter.",
+              "hook": "Empty servers are now 2x lighter and 2x faster to start, 10,000-session servers 8x lighter, and a \"scaletest\" gate blocks releases that break limits.",
+              "body": "Fixes included stray O(N) logic and duplicated data, such as storing a block's API JSON schema per block instead of per block type. Rex 1.1 is planned for about the end of January; prereleases are on the snapshot channel. 718 likes, 56 replies, 172 bookmarks.",
+              "links": [
+                {
+                  "label": "Mitchell Hashimoto's post",
+                  "url": "https://x.com/mitchellh/status/2139125716314996843"
+                }
+              ]
+            },
+            {
+              "headline": "Theo had coding agents hill-climb app performance on a cheap Android phone.",
+              "hook": "Full loads dropped from 74 seconds to about 8 seconds on a $100 phone running a heavy test environment (self-reported); he is aiming for under 3 seconds.",
+              "body": "The test setup had 19 linked environments and half a terabyte of history. Builds on his earlier update that Android launches may be 2x faster. 530 likes, 81 replies, 53 bookmarks.",
+              "links": [
+                {
+                  "label": "Theo's post",
+                  "url": "https://x.com/theo/status/2139155422548500778"
+                },
+                {
+                  "label": "Earlier update",
+                  "url": "https://x.com/theo/status/2138872117508874386"
+                }
+              ]
+            },
+            {
+              "headline": "Emil Kowalski released v2 of his UI and animation skills for coding agents, cutting them from 23 to 17.",
+              "hook": "Six skills merged into improve-animation, and a new /find-me-a-prompt skill picks the right prompt from a curated list for your situation.",
+              "body": "He says low-level implementation skills give less return as models improve, so in 2027 he will focus on higher-level skills like ui-research. The skills install as a Claude Code plugin. v2 post 1.6k likes, 41 replies, 1.4k bookmarks; /find-me-a-prompt post 1.8k likes, 1.9k bookmarks.",
+              "links": [
+                {
+                  "label": "Emil Kowalski's post",
+                  "url": "https://x.com/emilkowalski/status/2139034329032356136"
+                },
+                {
+                  "label": "Find-me-a-prompt skill",
+                  "url": "https://x.com/emilkowalski/status/2138964725945762229"
+                },
+                {
+                  "label": "Skills changelog",
+                  "url": "https://aiforui.dev/skills/changelog"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Business",
+          "items": [
+            {
+              "headline": "SpaceX Super Intelligence says it will let customers use Grok models to build their own AI models and products.",
+              "hook": "The change covers the Grok app, Grok Build and the API. Distilling Grok stays banned, and the new terms are not live yet.",
+              "body": "The no-competing-products rule still applies to Grok Bot and to third-party models inside Grok Build, because of other providers' terms. Matters for teams choosing a model vendor for AI products. 6.8k likes, 364 replies, 557 bookmarks.",
+              "links": [
+                {
+                  "label": "SpaceX Super Intelligence's post",
+                  "url": "https://x.com/SpaceXSI/status/2139165034978718117"
+                }
+              ]
+            },
+            {
+              "headline": "Jacob Rodri argues that boomers will be one of the most profitable audiences for new apps in 2027.",
+              "hook": "He shares a list of 50 apps for older users that he says make over $50k a month (unverified), as a starting point for products aimed past indie hackers.",
+              "body": "Amplified by TadasG with \"Stop selling to indiehackers, start selling to boomers\". Revenue figures are in images and not independently checked. Jacob's post 478 likes, 12 replies, 903 bookmarks; TadasG's 352 likes, 361 bookmarks.",
+              "links": [
+                {
+                  "label": "Jacob Rodri's post",
+                  "url": "https://x.com/jacobrodri_/status/2139049820233019800"
+                },
+                {
+                  "label": "TadasG's post",
+                  "url": "https://x.com/tadasgedgaudas/status/2139052299813339389"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "heading": "Prompts of the day",
+          "items": [
+            {
+              "author": "Poteto",
+              "likes": 10519,
+              "name": "Grok 5 performance prompts",
+              "prompt": "Do the hard, right thing. Reject workarounds, embrace the pain, and fix root causes. Caching, timeouts, limits, caps are a crutch until the code is fast.\n\nPush to the limits of physics. On hot paths and scale, never accept the first working result. Compute hardware limits in bandwidth, cycles, cores, or frame time, iterate hard until near them, and keep only measured gains. Leave cold bugfixes simple.",
+              "setup": "Add to an agent's instructions for performance work.",
+              "why": "Pushes an agent to fix root causes on hot paths against real hardware limits, while keeping ordinary bug fixes simple.",
+              "links": [
+                {
+                  "label": "Poteto's post",
+                  "url": "https://x.com/poteto/status/2139142978375463208"
+                }
+              ]
+            },
+            {
+              "author": "Kun Chen",
+              "likes": 309,
+              "name": "Eval your own agent setup",
+              "prompt": "i want to comprehensively understand the effect of … <skill/system prompt/tool/mcp> on my workflow. design how to use my real agent sessions to build a dataset and run a rigorous evaluation\n\ndo a proper holdout on the eval and start hillclimbing it through modifications i can do in my setup. keep iterating until we have exhausted valid hypotheses that can further improve",
+              "setup": "Fill in the skill, system prompt, tool or MCP server to test. Run the second prompt only if the eval shows it needs improving.",
+              "why": "Turns your real agent sessions into an eval dataset, then improves the setup against a holdout instead of guessing.",
+              "credit": "Two prompts from one post; he advises letting the model choose how to run the evaluation.",
+              "links": [
+                {
+                  "label": "Kun Chen's post",
+                  "url": "https://x.com/kunchenguid/status/2139104579002446326"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
